@@ -3,7 +3,7 @@ services:
     image: nginx:mainline-alpine
     command: "/bin/sh -c 'while :; do sleep 72h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
     environment:
-      - TZ=${TZ:-UTC}
+      - TZ=${TZ:-Europe/Berlin}
     volumes:
       - nginx_cache:/var/cache/nginx
       - nginx_logs:/var/log/nginx
@@ -27,7 +27,7 @@ services:
     image: ghcr.io/imgproxy/imgproxy:latest
     restart: unless-stopped
     environment:
-      TZ: ${TZ:-UTC}
+      TZ: ${TZ:-Europe/Berlin}
       IMGPROXY_BIND: ${IMGPROXY_BIND:-127.0.0.1:8989}
       IMGPROXY_ALLOWED_SOURCES: ${IMGPROXY_ALLOWED_SOURCES:-"http://127.0.0.1:8080"}
       IMGPROXY_ALLOW_LOOPBACK_SOURCE_ADDRESSES: true
@@ -58,7 +58,7 @@ services:
       nginx:
         condition: service_healthy
     environment:
-      - TZ=${TZ:-UTC}
+      - TZ=${TZ:-Europe/Berlin}
     volumes:
       - ./data/letsencrypt/conf:/etc/letsencrypt
       - ./data/letsencrypt/lib:/var/lib/letsencrypt
@@ -93,7 +93,7 @@ services:
       geoipupdate:
         condition: service_healthy
     environment:
-      - TZ=${TZ:-UTC}
+      - TZ=${TZ:-Europe/Berlin}
     volumes:
       - nginx_logs:/var/log/nginx:ro  # same volume as with NGINX
       - goaccess_db:/srv/db
@@ -132,7 +132,7 @@ services:
     env_file:
       - geoipupdate.env
     environment:
-      TZ: ${TZ:-UTC}
+      TZ: ${TZ:-Europe/Berlin}
     volumes:
       - geoip_db:/usr/share/GeoIP
     healthcheck:
@@ -153,7 +153,7 @@ services:
     image: alpine:3.20
     restart: unless-stopped
     environment:
-      - TZ=${TZ:-UTC}
+      - TZ=${TZ:-Europe/Berlin}
     volumes:
       - nginx_logs:/var/log/nginx  # same volume as with NGINX
       - ./data/logrotate:/etc/logrotate.d:ro

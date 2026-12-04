@@ -326,7 +326,7 @@ This chapter documents every variable in `nginxproxy/.env.example` and when/how 
 
 | Variable | Example | Purpose |
 |---|---|---|
-| `TZ` | `UTC` | Container timezone for logs and time-based tasks. |
+| `TZ` | `Europe/Berlin` | Container timezone for logs and time-based tasks. |
 
 ---
 
