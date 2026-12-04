@@ -1,3 +1,4 @@
+# Shared services for the reverse proxy.
 services:
   nginx:
     image: nginx:mainline-alpine
