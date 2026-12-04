@@ -1,4 +1,21 @@
-# Example Nginx configuration for www.example.com MediaWiki instance
+server {
+    listen 80;
+    listen [::]:80;
+    server_name www.example.com example.com;
+
+    include /etc/nginx/conf.d/includes/certbot.conf;
+
+    # Redirect root to the wiki homepage
+    location = / {
+        return 301 https://www.example.com/wiki/Startseite$is_args$args;
+    }
+
+    # Redirect other requests to HTTPS on the canonical host
+    location / {
+        return 301 https://www.example.com$request_uri;
+    }
+}
+
 server {
     listen 80;
     listen [::]:80;

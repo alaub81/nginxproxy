@@ -21,15 +21,26 @@ get_wiki() {
         --header 'Host: www.example.com' --header "Accept: $1" "https://127.0.0.1$2"
 }
 
-challenge=$(get_http acme.example.test /.well-known/acme-challenge/demo)
-printf '%s\n' "$challenge" | grep -q '^HTTP/1.1 200 '
-printf '%s\n' "$challenge" | grep -qi '^Cache-Control: no-store$'
-assert_equal "$(printf '%s\n' "$challenge" | tail -n 1)" 'demo-challenge'
-get_http acme.example.test /.well-known/acme-challenge/missing | grep '^HTTP/1.1 404 '
+for host in acme.example.test stats.example.com www.example.com example.com; do
+    challenge=$(get_http "$host" /.well-known/acme-challenge/demo)
+    assert_equal "$(printf '%s\n' "$challenge" | head -n 1)" 'HTTP/1.1 200 OK'
+    printf '%s\n' "$challenge" | grep -Fqxi 'Cache-Control: no-store'
+    assert_equal "$(printf '%s\n' "$challenge" | tail -n 1)" 'demo-challenge'
+    missing=$(get_http "$host" /.well-known/acme-challenge/missing)
+    assert_equal "$(printf '%s\n' "$missing" | head -n 1)" 'HTTP/1.1 404 Not Found'
+done
 
-redirect=$(get_http stats.example.com /report)
-printf '%s\n' "$redirect" | grep -q '^HTTP/1.1 301 '
-printf '%s\n' "$redirect" | grep -qi '^Location: https://stats.example.com/report$'
+check_redirect() {
+    redirect=$(get_http "$1" "$2")
+    assert_equal "$(printf '%s\n' "$redirect" | head -n 1)" 'HTTP/1.1 301 Moved Permanently'
+    printf '%s\n' "$redirect" | grep -Fqxi "Location: $3"
+}
+
+check_redirect stats.example.com '/report?range=7' 'https://stats.example.com/report?range=7'
+for host in www.example.com example.com; do
+    check_redirect "$host" '/wiki/demo?oldid=42' 'https://www.example.com/wiki/demo?oldid=42'
+    check_redirect "$host" '/?lang=en' 'https://www.example.com/wiki/Startseite?lang=en'
+done
 
 assert_equal "$(get_wiki '*/*' /wiki/demo)" 'origin /wiki/demo'
 

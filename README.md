@@ -186,6 +186,9 @@ The [repository checks guide](tests/README.md) lists the tools and explains the 
 
 ### 1) Certbot challenge (works for issuance **and** renewals)
 
+Include `certbot.conf` in each port 80 vhost that serves an HTTP-01 challenge. Put the HTTPS redirect inside
+`location /` so the challenge location can serve the token directly. A server-level `return` runs before location selection.
+
 ```nginx
 # includes/certbot.conf
 location ^~ /.well-known/acme-challenge/ {

@@ -3,7 +3,12 @@ server {
     listen 80;
     listen [::]:80;
     server_name stats.example.com;
-    return 301 https://$host$request_uri;
+
+    include /etc/nginx/conf.d/includes/certbot.conf;
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
 # --- HTTPS vHost: GoAccess Live Report ---
