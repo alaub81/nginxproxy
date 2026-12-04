@@ -38,7 +38,7 @@ class ChangePlanTest(unittest.TestCase):
         self.assertFalse(needs_tests(self.base, head, self.root))
 
     def test_behavior_inputs_require_tests(self):
-        for path in ("docker-compose.yml", "data/nginx/example.conf", ".github/workflows/ci.yml", "unknown"):
+        for path in ("compose.yml", "compose.local.yml.example", "data/nginx/example.conf", ".github/workflows/ci.yml", "unknown"):
             with self.subTest(path=path):
                 base = self.git("rev-parse", "HEAD")
                 head = self.commit(path, "Changed\n")

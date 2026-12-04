@@ -18,6 +18,7 @@ python -m pip install -r tests/requirements-lint.txt
 
 The behavior check needs OpenSSL, Docker Engine with Docker Compose v2 or newer, and access to a local Docker daemon.
 It validates Compose from copies of the example environment files and runs the stack's Nginx and GoAccess images.
+It also checks the health-based dependency graph and the labels loaded by the optional Compose overlay.
 Docker pulls missing images. The containers share an isolated loopback interface and publish no ports. The check uses
 disposable TLS certificates, a sample ACME token, a synthetic access log, and local mock backends for MediaWiki and imgproxy.
 

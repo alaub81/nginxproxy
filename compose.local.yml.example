@@ -1,0 +1,32 @@
+# Copy to compose.local.yml and append it to COMPOSE_FILE in .env.
+# These labels are used by existing Autoheal and Watchtower services on the host.
+services:
+  nginx:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"
+
+  imgproxy:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"
+
+  certbot:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"
+
+  goaccess:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"
+
+  geoipupdate:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"
+
+  logrotate:
+    labels:
+      autoheal: "true"
+      com.centurylinklabs.watchtower.enable: "true"

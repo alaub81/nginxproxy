@@ -144,8 +144,37 @@ cp data/logrotate/nginx-access.example data/logrotate/nginx-access
 docker compose up -d logrotate
 ```
 
-Keep any additional TLS certificate bind mounts in your deployment's `docker-compose.override.yml`. If an existing
-vhost reads certificates from a custom container path, carry that mount into the override before updating the stack.
+### Local settings and migration
+
+For host-specific mounts or labels, copy [`compose.local.yml.example`](compose.local.yml.example) to `compose.local.yml`
+or add the entries to your existing local file. Set the following in `.env` to load it after the shared stack:
+
+```dotenv
+COMPOSE_FILE=compose.yml:compose.local.yml
+```
+
+When updating an existing checkout, keep your current `.env`, project name, and named volumes. Change explicit
+`-f docker-compose.yml` arguments to `-f compose.yml` and include `-f compose.local.yml` if needed. Move any existing
+`docker-compose.override.yml` settings into `compose.local.yml` before activating it, including custom TLS bind mounts.
+Run `docker compose config --quiet` before applying the migration.
+
+The local example opts every service into existing Autoheal and Watchtower instances that use label selection.
+Remove individual labels from your local copy if a service should be excluded.
+
+### Health and startup order
+
+| Service | Health check | Waits for |
+|---|---|---|
+| Nginx | Local HTTP listener | Starts independently |
+| imgproxy | Built-in `/health` probe | Starts independently |
+| Certbot | Daily renewal loop heartbeat | Healthy Nginx for HTTP-01 |
+| GeoIPUpdate | Nonempty City, ASN, and Country databases | Starts independently |
+| GoAccess | Generated report and listening WebSocket port | Healthy Nginx and GeoIPUpdate |
+| Logrotate | Running cron daemon and valid rotation rule | Starts independently and can rotate existing logs |
+
+GoAccess also needs its configured TLS files and a vhost writing the access log. Issue the stats certificate before
+starting GoAccess when using its TLS mode. Review Certbot's logs for renewal results, as its health check tracks the
+background loop.
 
 ---
 
@@ -158,7 +187,8 @@ The [repository checks guide](tests/README.md) lists the tools and explains the 
 
 ```txt
 .
-├─ docker-compose.yml
+├─ compose.yml
+├─ compose.local.yml.example
 ├─ .env
 ├─ geoipupdate.env
 ├─ data/

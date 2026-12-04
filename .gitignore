@@ -5,6 +5,7 @@
 /geoipupdate.env
 /domains.list
 /docker-compose.override.yml
+/compose.local.yml
 /data/letsencrypt/
 /data/goaccess/goaccess.conf
 /data/goaccess/browsers.list

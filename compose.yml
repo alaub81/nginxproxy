@@ -4,8 +4,6 @@ services:
     command: "/bin/sh -c 'while :; do sleep 72h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
     environment:
       - TZ=${TZ:-UTC}
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
     volumes:
       - nginx_cache:/var/cache/nginx
       - nginx_logs:/var/log/nginx
@@ -16,6 +14,13 @@ services:
       # GoAccess-HTML
       - goaccess_www:/srv/goaccess/www:ro
     restart: unless-stopped
+    healthcheck:
+      # Any HTTP reply verifies the listener independently of the application backends.
+      test: ["CMD", "curl", "--noproxy", "*", "-sS", "-o", "/dev/null", "http://127.0.0.1/.well-known/acme-challenge/healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     network_mode: "host"
 
   imgproxy:
@@ -23,7 +28,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
-      IMGPROXY_BIND: ${IMGPROXY_BIND:-8080}
+      IMGPROXY_BIND: ${IMGPROXY_BIND:-127.0.0.1:8989}
       IMGPROXY_ALLOWED_SOURCES: ${IMGPROXY_ALLOWED_SOURCES:-"http://127.0.0.1:8080"}
       IMGPROXY_ALLOW_LOOPBACK_SOURCE_ADDRESSES: true
       IMGPROXY_QUALITY: ${IMGPROXY_QUALITY:-75}
@@ -38,23 +43,44 @@ services:
       IMGPROXY_USE_ETAG: ${IMGPROXY_USE_ETAG:-true}
       IMGPROXY_ETAG_BUSTER: ${IMGPROXY_ETAG_BUSTER:-1}
       IMGPROXY_USE_LAST_MODIFIED: ${IMGPROXY_USE_LAST_MODIFIED:-true}
+    healthcheck:
+      test: ["CMD", "imgproxy", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     network_mode: "host"
 
   certbot:
     image: certbot/certbot:latest
     restart: unless-stopped
     depends_on:
-      - nginx
+      nginx:
+        condition: service_healthy
     environment:
       - TZ=${TZ:-UTC}
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
     volumes:
       - ./data/letsencrypt/conf:/etc/letsencrypt
       - ./data/letsencrypt/lib:/var/lib/letsencrypt
       - ./data/letsencrypt/webroot:/data/letsencrypt
       - ./data/letsencrypt/logs:/var/log/letsencrypt
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --max-log-backups 14; sleep 24h & wait $${!}; done;'"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          touch /tmp/certbot-renewal-loop || exit 1
+          certbot renew --max-log-backups 14
+          sleep 24h & wait $$!
+        done
+    healthcheck:
+      # Check that the daily loop advances. Renewal errors are reported in the logs.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/certbot-renewal-loop -mmin -1500 2>/dev/null)\""]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       app-nw:
 
@@ -62,6 +88,8 @@ services:
     image: allinurl/goaccess:latest
     restart: unless-stopped
     depends_on:
+      nginx:
+        condition: service_healthy
       geoipupdate:
         condition: service_healthy
     environment:
@@ -83,6 +111,18 @@ services:
       - --config-file=/etc/goaccess/goaccess.conf
     ports:
       - ${GOACCESS_PORT:-7890}:7890
+    healthcheck:
+      # Check the report and the WebSocket listener (port 7890 = 1ED2; TCP LISTEN = 0A).
+      test:
+        - CMD-SHELL
+        - >-
+          test -s /var/www/goaccess/index.html &&
+          cat /proc/net/tcp /proc/net/tcp6 2>/dev/null |
+          awk '$$2 ~ /:1ED2$$/ && $$4 == "0A" { listening = 1 } END { exit !listening }'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       app-nw:
 
@@ -93,16 +133,19 @@ services:
       - geoipupdate.env
     environment:
       TZ: ${TZ:-UTC}
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
     volumes:
       - geoip_db:/usr/share/GeoIP
     healthcheck:
-      test: ["CMD", "sh", "-c", "test -f /usr/share/GeoIP/GeoLite2-City.mmdb -a -f /usr/share/GeoIP/GeoLite2-ASN.mmdb"]
-      interval: 1m
+      test:
+        - CMD-SHELL
+        - >-
+          test -s /usr/share/GeoIP/GeoLite2-City.mmdb &&
+          test -s /usr/share/GeoIP/GeoLite2-ASN.mmdb &&
+          test -s /usr/share/GeoIP/GeoLite2-Country.mmdb
+      interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 30s
+      start_period: 2m
     networks:
       app-nw:
 
@@ -120,6 +163,12 @@ services:
         echo '0 */6 * * * /usr/sbin/logrotate -v /etc/logrotate.d/nginx-access' > /etc/crontabs/root &&
         crond -f -l 8
       "
+    healthcheck:
+      test: ["CMD-SHELL", "pidof crond >/dev/null && logrotate --debug /etc/logrotate.d/nginx-access >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
     networks:
       app-nw:
 

@@ -30,7 +30,7 @@ while IFS= read -r -d '' file; do
     [[ -f $file ]] || continue
     case "$file" in
         *.sh) shell_files+=("$file") ;;
-        *.yml|*.yaml) yaml_files+=("$file") ;;
+        *.yml|*.yaml|*.yml.example|*.yaml.example) yaml_files+=("$file") ;;
     esac
 done < <(git ls-files -z --cached --others --exclude-standard)
 

@@ -22,14 +22,44 @@ cleanup() {
     rm -rf -- "$test_dir"
 }
 trap cleanup EXIT
-cp docker-compose.yml "$test_dir/"
+cp compose.yml "$test_dir/"
+cp compose.local.yml.example "$test_dir/compose.local.yml"
 cp .env.example "$test_dir/.env"
 cp geoipupdate.env.example "$test_dir/geoipupdate.env"
 
 # Use only the copied examples, even if the caller has exported production values.
 docker_cli=$(command -v docker)
-compose_config=$(cd "$test_dir" && env -i PATH="$PATH" HOME="$HOME" "$docker_cli" compose config --format json)
-images=$(python3 -c 'import json, sys; services = json.load(sys.stdin)["services"]; print(*(services[name]["image"] for name in ("nginx", "goaccess")))' <<<"$compose_config")
+(
+    cd "$test_dir"
+    env -i PATH="$PATH" HOME="$HOME" "$docker_cli" compose config --format json > base.json
+    env -i PATH="$PATH" HOME="$HOME" COMPOSE_FILE=compose.yml:compose.local.yml \
+        "$docker_cli" compose config --format json > local.json
+)
+images=$(python3 - "$test_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+base = json.loads((directory / "base.json").read_text())["services"]
+local = json.loads((directory / "local.json").read_text())["services"]
+dependencies = {"certbot": {"nginx"}, "goaccess": {"nginx", "geoipupdate"}}
+watchtower = "com.centurylinklabs.watchtower.enable"
+for name, service in base.items():
+    if not service.get("healthcheck", {}).get("test"):
+        raise SystemExit(f"Missing healthcheck for {name}.")
+    actual = {target: settings["condition"] for target, settings in service.get("depends_on", {}).items()}
+    if actual != dict.fromkeys(dependencies.get(name, ()), "service_healthy"):
+        raise SystemExit(f"Unexpected startup dependencies for {name}: {actual}")
+    if {"autoheal", watchtower} & service.get("labels", {}).keys():
+        raise SystemExit(f"Monitoring labels for {name} must come from the local overlay.")
+    labels = local[name]["labels"]
+    if labels.get("autoheal") != "true" or labels.get(watchtower) != "true":
+        raise SystemExit(f"Unexpected local monitoring labels for {name}: {labels}")
+
+print(*(base[name]["image"] for name in ("nginx", "goaccess")))
+PY
+)
 read -r nginx_image goaccess_image <<<"$images"
 printf 'Compose configuration passed. Testing with %s and %s.\n' "$nginx_image" "$goaccess_image"
 
