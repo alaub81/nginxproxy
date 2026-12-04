@@ -34,6 +34,23 @@ gitleaks git --redact=100 --no-banner --config .gitleaks.toml \
 The [Gitleaks configuration](../.gitleaks.toml) uses the default detection rules.
 The exception matches the public RFC 6455 example key in the GoAccess fixture.
 
+## Dependency updates
+
+[Renovate](../renovate.json) prepares regular updates for the Compose images,
+GitHub Actions, Python lint tools, and the ShellCheck, Actionlint, and Gitleaks CLI
+archives. The CLI rules track release tags together with archive checksums.
+Renovate proposes image digest pins so changes to floating tags can be reviewed
+in a PR. The pins take effect only when those PRs are merged.
+
+Regular PRs may be opened on Mondays before 06:00 Europe/Berlin after a three-day
+release age. At most three Renovate PRs can be open at once. Review updates in the
+Dependency Dashboard and use the repository checks before merging any update.
+
+[Dependabot](../.github/dependabot.yml) is configured for security updates only.
+For it to open security PRs, enable the dependency graph, Dependabot alerts, and
+Dependabot security updates in GitHub's repository settings. Coverage depends on
+the advisories GitHub can match to the repository's manifests.
+
 ## MediaWiki cache checks
 
 A compact Bash script to verify end‑to‑end image delivery and HTML/CDN caching for the NGINX / MediaWiki stack

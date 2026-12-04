@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "docker:enableMajor"],
+  "ignorePresets": [":ignoreModulesAndTests"],
+  "ignorePaths": ["**/node_modules/**", "**/.lint-venv/**", "tests/fixtures/**"],
+  "enabledManagers": ["docker-compose", "github-actions", "pip_requirements", "custom.regex"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["* 0-5 * * 1"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 3,
+  "rebaseWhen": "conflicted",
+  "ignoreUnstable": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "automerge": false,
+  "labels": ["dependencies"],
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "osvVulnerabilityAlerts": false,
+  "customManagers": [
+    {
+      "description": "Update ShellCheck and Actionlint versions with the Linux archive checksums",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tests/lint-tools\\.env$/"],
+      "matchStrings": [
+        "# renovate: depName=(?<depName>[^\\s]+)\\r?\\n[A-Z]+_VERSION=(?<currentValue>v\\d+\\.\\d+\\.\\d+)\\r?\\n[A-Z]+_LINUX_SHA256=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "Update the Gitleaks CLI version with its Linux archive checksum",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/security\\.yml$/"],
+      "matchStrings": [
+        "GITLEAKS_VERSION: '(?<currentValue>v\\d+\\.\\d+\\.\\d+)'\\r?\\n +GITLEAKS_LINUX_SHA256: '(?<currentDigest>[a-f0-9]{64})'"
+      ],
+      "depNameTemplate": "gitleaks/gitleaks",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Track digest changes for floating Compose image tags",
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["compose.yml"],
+      "pinDigests": true
+    },
+    {
+      "description": "Keep action references pinned to commits",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-tags"],
+      "pinDigests": true
+    },
+    {
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["tests/requirements-lint.txt"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Python lint tools"
+    }
+  ]
+}

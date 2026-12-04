@@ -9,11 +9,11 @@ for tool in git python3 shellcheck actionlint yamllint; do
     command -v "$tool" >/dev/null || { printf 'Missing %s. See tests/README.md.\n' "$tool" >&2; exit 1; }
 done
 
-if [[ $(shellcheck --version | awk '$1 == "version:" { print $2 }') != "$SHELLCHECK_VERSION" ]]; then
+if [[ $(shellcheck --version | awk '$1 == "version:" { print $2 }') != "${SHELLCHECK_VERSION#v}" ]]; then
     printf 'ShellCheck %s is required.\n' "$SHELLCHECK_VERSION" >&2
     exit 1
 fi
-if [[ $(actionlint -version | sed -n '1p') != "$ACTIONLINT_VERSION" ]]; then
+if [[ $(actionlint -version | sed -n '1p') != "${ACTIONLINT_VERSION#v}" ]]; then
     printf 'Actionlint %s is required.\n' "$ACTIONLINT_VERSION" >&2
     exit 1
 fi

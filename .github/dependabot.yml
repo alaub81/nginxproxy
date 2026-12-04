@@ -1,6 +1,18 @@
 version: 2
 updates:
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  # Renovate handles version updates. Security PRs use a separate GitHub limit.
+  - package-ecosystem: docker-compose
+    directory: /
     schedule:
-      interval: "weekly"
+      interval: daily
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 0
+  - package-ecosystem: pip
+    directory: /tests
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 0

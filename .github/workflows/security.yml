@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GITLEAKS_VERSION: '8.28.0'
+  GITLEAKS_VERSION: 'v8.28.0'
+  GITLEAKS_LINUX_SHA256: 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb'
 
 jobs:
   gitleaks:
@@ -44,12 +45,12 @@ jobs:
             echo 'The scheduled Gitleaks scan requires a full checkout.' >&2
             exit 1
           fi
-          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          release="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
+          release="https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}"
           tool_dir=$(mktemp -d)
           trap 'rm -rf -- "$tool_dir"' EXIT
           curl -fsSL "$release/$archive" -o "$tool_dir/$archive"
-          printf '%s  %s\n' 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb' "$tool_dir/$archive" |
+          printf '%s  %s\n' "$GITLEAKS_LINUX_SHA256" "$tool_dir/$archive" |
             sha256sum --check
           tar -xzf "$tool_dir/$archive" -C "$tool_dir" gitleaks
           "$tool_dir/gitleaks" git --redact=100 --no-banner --config .gitleaks.toml \

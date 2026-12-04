@@ -33,13 +33,13 @@ jobs:
         run: |
           source tests/lint-tools.env
           cd "$RUNNER_TEMP"
-          shellcheck_release="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}"
-          curl -fsSL "$shellcheck_release/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz" -o shellcheck.tar.gz
-          actionlint_release="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
-          curl -fsSL "$actionlint_release/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o actionlint.tar.gz
+          shellcheck_release="https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}"
+          curl -fsSL "$shellcheck_release/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.gz" -o shellcheck.tar.gz
+          actionlint_release="https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}"
+          curl -fsSL "$actionlint_release/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o actionlint.tar.gz
           printf '%s  %s\n' "$SHELLCHECK_LINUX_SHA256" shellcheck.tar.gz "$ACTIONLINT_LINUX_SHA256" actionlint.tar.gz | sha256sum --check
           mkdir lint-bin
-          tar -xzf shellcheck.tar.gz -C lint-bin --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          tar -xzf shellcheck.tar.gz -C lint-bin --strip-components=1 "shellcheck-${SHELLCHECK_VERSION}/shellcheck"
           tar -xzf actionlint.tar.gz -C lint-bin actionlint
           python3 -m venv lint-venv
           lint-venv/bin/python -m pip install -r "$GITHUB_WORKSPACE/tests/requirements-lint.txt"
