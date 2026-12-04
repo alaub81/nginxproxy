@@ -145,6 +145,11 @@ with **Nginx**, handles **TLS automation with Certbot**, serves **next‑gen ima
 
 ---
 
+## Development and checks
+
+Run `./tests/linter-check.sh` and `./tests/test-check.sh` from the checkout.
+The [repository checks guide](tests/README.md) lists the tools and explains the Compose and Nginx checks.
+
 ## Folder layout (typical)
 
 ```txt

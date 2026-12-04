@@ -1,61 +1,80 @@
-name: CI — Lint & Validate
+name: Repository checks
 
-on:
+"on":
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
-  # for Super-Linter annotations
-  checks: write
-  statuses: write
+
+concurrency:
+  group: repository-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  superlinter:
-    name: Super-Linter
-    runs-on: ubuntu-latest
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Plan behavior checks
+        id: plan
+        run: python3 tests/change_plan.py
+      - name: Install lint tools
+        run: |
+          source tests/lint-tools.env
+          cd "$RUNNER_TEMP"
+          shellcheck_release="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}"
+          curl -fsSL "$shellcheck_release/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz" -o shellcheck.tar.gz
+          actionlint_release="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          curl -fsSL "$actionlint_release/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o actionlint.tar.gz
+          printf '%s  %s\n' "$SHELLCHECK_LINUX_SHA256" shellcheck.tar.gz "$ACTIONLINT_LINUX_SHA256" actionlint.tar.gz | sha256sum --check
+          mkdir lint-bin
+          tar -xzf shellcheck.tar.gz -C lint-bin --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          tar -xzf actionlint.tar.gz -C lint-bin actionlint
+          python3 -m venv lint-venv
+          lint-venv/bin/python -m pip install -r "$GITHUB_WORKSPACE/tests/requirements-lint.txt"
+          printf '%s\n' "$RUNNER_TEMP/lint-bin" "$RUNNER_TEMP/lint-venv/bin" >> "$GITHUB_PATH"
+      - name: Check repository files
+        run: ./tests/linter-check.sh
 
-      - name: Super-Linter (blacklist)
-        uses: github/super-linter/slim@v7
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEFAULT_BRANCH: main
-          VALIDATE_ALL_CODEBASE: true
-
-          # Diese willst du NICHT laufen lassen:
-          VALIDATE_PYTHON: false
-          VALIDATE_RUBY: false
-          VALIDATE_GO: false
-          VALIDATE_SHELL_SHFMT: false
-          VALIDATE_BASH: false
-          VALIDATE_MARKDOWN_PRETTIER: false
-          VALIDATE_YAML_PRETTIER: false
-          VALIDATE_ENV: false
-
-  hadolint:
-    name: Dockerfile Lint
-    runs-on: ubuntu-latest
+  tests:
+    needs: lint
+    if: needs.lint.outputs.tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Install hadolint
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - name: Validate Compose and exercise Nginx
+        run: ./tests/test-check.sh
+
+  required:
+    name: CI required
+    needs: [lint, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Verify the planned checks
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          TESTS_REQUIRED: ${{ needs.lint.outputs.tests }}
+          TEST_RESULT: ${{ needs.tests.result }}
         run: |
-          curl -sSfL https://github.com/hadolint/hadolint/releases/latest/download/hadolint-Linux-x86_64 -o /usr/local/bin/hadolint
-          chmod +x /usr/local/bin/hadolint
-      - name: Lint all Dockerfiles
-        run: |
-          set -e
-          found=0
-          while IFS= read -r -d '' f; do
-            echo "==> hadolint $f"
-            hadolint "$f"
-            found=$((found+1))
-          done < <(find . -type f -iname 'Dockerfile*' -print0)
-          if [ "$found" -eq 0 ]; then
-            echo "No Dockerfiles found"
-          fi
+          test "$LINT_RESULT" = success
+          case "$TESTS_REQUIRED:$TEST_RESULT" in
+            true:success|false:skipped) ;;
+            *) printf 'Unexpected test result %s (required: %s)\n' "$TEST_RESULT" "$TESTS_REQUIRED" >&2; exit 1 ;;
+          esac

@@ -1,0 +1,2 @@
+yamllint==1.38.0
+markdown-it-py==3.0.0
