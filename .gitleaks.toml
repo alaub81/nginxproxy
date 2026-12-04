@@ -1,10 +1,13 @@
-title = "gitleaks config"
-[allowlist]
-  description = "global allowlist"
-  files = [
-    '''^.*\.md$''',
-    '''^.*\.png$''',
-    '''^.*\.jpg$''',
-    '''^.*\.svg$''',
-    "geoipupdate.env",
-  ]
+title = "nginxproxy secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "RFC 6455 example WebSocket key in the GoAccess smoke test"
+condition = "AND"
+paths = ['''^tests/fixtures/goaccess-smoke\.sh$''']
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ={0,2}$''']

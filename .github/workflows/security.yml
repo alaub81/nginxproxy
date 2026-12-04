@@ -1,24 +1,56 @@
 name: Security — Scan
 
-on:
+"on":
   push:
   pull_request:
   schedule:
     - cron: '0 3 * * 1'  # Mondays at 03:00 UTC
+  workflow_dispatch:
 
 permissions:
   contents: read
   security-events: write
   actions: read
 
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GITLEAKS_VERSION: '8.28.0'
+
 jobs:
   gitleaks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the full repository history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      # Run gitleaks with defaults; it auto-detects .gitleaks.toml
-      - name: Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+      - name: Scan changed commits
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+      - name: Scan the complete Git history
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ $(git rev-parse --is-shallow-repository) != false ]]; then
+            echo 'The scheduled Gitleaks scan requires a full checkout.' >&2
+            exit 1
+          fi
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          release="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tool_dir=$(mktemp -d)
+          trap 'rm -rf -- "$tool_dir"' EXIT
+          curl -fsSL "$release/$archive" -o "$tool_dir/$archive"
+          printf '%s  %s\n' 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb' "$tool_dir/$archive" |
+            sha256sum --check
+          tar -xzf "$tool_dir/$archive" -C "$tool_dir" gitleaks
+          "$tool_dir/gitleaks" git --redact=100 --no-banner --config .gitleaks.toml \
+            --log-opts='--all --full-history --diff-merges=first-parent' .
