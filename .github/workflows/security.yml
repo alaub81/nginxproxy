@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GITLEAKS_VERSION: 'v8.28.0'
+  GITLEAKS_RELEASE_TAG: 'v8.28.0'
   GITLEAKS_LINUX_SHA256: 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb'
 
 jobs:
@@ -31,12 +31,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set the Gitleaks action version
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        id: gitleaks-version
+        run: printf 'version=%s\n' "${GITLEAKS_RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+
       - name: Scan changed commits
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_VERSION: ${{ steps.gitleaks-version.outputs.version }}
 
       - name: Scan the complete Git history
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -45,8 +51,8 @@ jobs:
             echo 'The scheduled Gitleaks scan requires a full checkout.' >&2
             exit 1
           fi
-          archive="gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
-          release="https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_RELEASE_TAG#v}_linux_x64.tar.gz"
+          release="https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_RELEASE_TAG}"
           tool_dir=$(mktemp -d)
           trap 'rm -rf -- "$tool_dir"' EXIT
           curl -fsSL "$release/$archive" -o "$tool_dir/$archive"

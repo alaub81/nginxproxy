@@ -35,7 +35,7 @@
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/security\\.yml$/"],
       "matchStrings": [
-        "GITLEAKS_VERSION: '(?<currentValue>v\\d+\\.\\d+\\.\\d+)'\\r?\\n +GITLEAKS_LINUX_SHA256: '(?<currentDigest>[a-f0-9]{64})'"
+        "GITLEAKS_RELEASE_TAG: '(?<currentValue>v\\d+\\.\\d+\\.\\d+)'\\r?\\n +GITLEAKS_LINUX_SHA256: '(?<currentDigest>[a-f0-9]{64})'"
       ],
       "depNameTemplate": "gitleaks/gitleaks",
       "datasourceTemplate": "github-release-attachments",
