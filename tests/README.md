@@ -17,11 +17,15 @@ python -m pip install -r tests/requirements-lint.txt
 ```
 
 The behavior check needs OpenSSL, Docker Engine with Docker Compose v2 or newer, and access to a local Docker daemon.
-It validates Compose from copies of the example environment files and uses the stack's Nginx image for the smoke test.
-Docker pulls the image if it is missing. The test container has no external network or published ports and uses disposable
-TLS certificates, a sample ACME token, and local mock backends. It checks Nginx startup, ACME responses, an HTTP redirect,
-reverse proxying, and ResourceLoader cache headers. Image checks cover cache hits and separation by host, format, and
-version, `Accept` with `q=0`, origin fallback, and cache lifetimes for versioned and unversioned responses.
+It validates Compose from copies of the example environment files and runs the stack's Nginx and GoAccess images.
+Docker pulls missing images. The containers share an isolated loopback interface and publish no ports. The check uses
+disposable TLS certificates, a sample ACME token, a synthetic access log, and local mock backends for MediaWiki and imgproxy.
+
+It checks Nginx startup, ACME responses, HTTP redirects, reverse proxying, and ResourceLoader cache headers. Image checks
+cover cache hits and separation by host, format, and version, `Accept` with `q=0`, origin fallback, and cache lifetimes for
+versioned and unversioned responses. The GoAccess check verifies Basic Auth on the generated dashboard and `/ws`, including
+a successful upgrade with live data and rejection of missing or incorrect credentials. The ACME URL also works over HTTPS
+without credentials.
 
 CI always runs lint. It skips the behavior check only when the diff contains Markdown and license changes exclusively.
 An empty or unavailable diff runs all checks. The `CI required` job reports the result of the planned checks.

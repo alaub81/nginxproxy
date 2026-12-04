@@ -8,7 +8,20 @@ done
 docker compose version >/dev/null
 
 test_dir=$(mktemp -d)
-trap 'rm -rf -- "$test_dir"' EXIT
+nginx_container=''
+goaccess_container=''
+cleanup() {
+    status=$?
+    for container in "$goaccess_container" "$nginx_container"; do
+        [[ -n "$container" ]] || continue
+        if [[ $status != 0 ]]; then
+            docker logs --tail 25 "$container" >&2 || true
+        fi
+        docker rm -f "$container" >/dev/null 2>&1 || true
+    done
+    rm -rf -- "$test_dir"
+}
+trap cleanup EXIT
 cp docker-compose.yml "$test_dir/"
 cp .env.example "$test_dir/.env"
 cp geoipupdate.env.example "$test_dir/geoipupdate.env"
@@ -16,10 +29,11 @@ cp geoipupdate.env.example "$test_dir/geoipupdate.env"
 # Use only the copied examples, even if the caller has exported production values.
 docker_cli=$(command -v docker)
 compose_config=$(cd "$test_dir" && env -i PATH="$PATH" HOME="$HOME" "$docker_cli" compose config --format json)
-nginx_image=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["nginx"]["image"])' <<<"$compose_config")
-printf 'Compose configuration passed. Testing Nginx with %s.\n' "$nginx_image"
+images=$(python3 -c 'import json, sys; services = json.load(sys.stdin)["services"]; print(*(services[name]["image"] for name in ("nginx", "goaccess")))' <<<"$compose_config")
+read -r nginx_image goaccess_image <<<"$images"
+printf 'Compose configuration passed. Testing with %s and %s.\n' "$nginx_image" "$goaccess_image"
 
-mkdir -p "$test_dir"/{conf.d/includes,certs,webroot/.well-known/acme-challenge}
+mkdir -p "$test_dir"/{conf.d/includes,certs,goaccess,www,webroot/.well-known/acme-challenge}
 for example in data/nginx/conf.d/*.conf.example data/nginx/conf.d/includes/*.conf.example; do
     config=${example#data/nginx/}
     cp "$example" "$test_dir/${config%.example}"
@@ -33,6 +47,10 @@ cp data/nginx/conf.d/includes/csp.conf "$test_dir/conf.d/includes/"
 cp tests/fixtures/upstreams.conf "$test_dir/conf.d/"
 printf 'demo-challenge\n' > "$test_dir/webroot/.well-known/acme-challenge/demo"
 chmod 755 "$test_dir" "$test_dir"/webroot "$test_dir"/webroot/.well-known{,/acme-challenge}
+password_hash=$(openssl passwd -apr1 -salt fixture demo-password)
+printf 'fixture:%s\n' "$password_hash" > "$test_dir/conf.d/.htpasswd"
+printf '%s\n' '192.0.2.1 - - [01/Jun/2026:00:00:00 +0000] "GET /goaccess-auth-test HTTP/1.1" 200 3 "-" "GoAccess Fixture"' \
+    > "$test_dir/goaccess/access.log"
 
 # The example vhosts use multiple certificate directories. Give each the same disposable certificate.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=www.example.com' \
@@ -53,9 +71,26 @@ done < <(awk '$1 == "ssl_certificate" && $2 ~ /^\/etc\/letsencrypt\/live\/[a-zA-
 }' "$test_dir"/conf.d/*.conf | sort -u)
 
 docker info >/dev/null
-docker run --rm --network none \
+nginx_container=$(docker run --detach --network none \
     --mount "type=bind,source=$test_dir/conf.d,target=/etc/nginx/conf.d,readonly" \
     --mount "type=bind,source=$test_dir/certs,target=/etc/letsencrypt,readonly" \
     --mount "type=bind,source=$test_dir/webroot,target=/srv/certbot/www,readonly" \
+    --mount "type=bind,source=$test_dir/www,target=/srv/goaccess/www,readonly" \
     --mount "type=bind,source=$PWD/tests/fixtures/nginx-smoke.sh,target=/nginx-smoke.sh,readonly" \
-    --entrypoint /bin/sh "$nginx_image" /nginx-smoke.sh
+    --mount "type=bind,source=$PWD/tests/fixtures/goaccess-smoke.sh,target=/goaccess-smoke.sh,readonly" \
+    --entrypoint nginx "$nginx_image" -g 'daemon off;')
+docker exec "$nginx_container" nginx -t
+docker exec "$nginx_container" /bin/sh /nginx-smoke.sh
+
+# GoAccess shares only the isolated loopback interface and writes a real live report.
+goaccess_container=$(docker run --detach --network "container:$nginx_container" \
+    --user "$(id -u):$(id -g)" \
+    --mount "type=bind,source=$test_dir/goaccess,target=/fixture,readonly" \
+    --mount "type=bind,source=$test_dir/www,target=/report" \
+    --mount "type=bind,source=$test_dir/certs,target=/etc/letsencrypt,readonly" \
+    --entrypoint goaccess "$goaccess_image" /fixture/access.log --no-global-config --log-format=COMBINED \
+    --real-time-html --output=/report/index.html --addr=127.0.0.1 --port=7890 \
+    --ssl-key=/etc/letsencrypt/live/stats.example.com/privkey.pem \
+    --ssl-cert=/etc/letsencrypt/live/stats.example.com/fullchain.pem \
+    --origin=https://stats.example.com --ws-url=wss://stats.example.com:443/ws)
+docker exec "$nginx_container" /bin/sh /goaccess-smoke.sh

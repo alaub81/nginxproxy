@@ -32,7 +32,7 @@ with **Nginx**, handles **TLS automation with Certbot**, serves **next‑gen ima
 - **Real‑time analytics with GoAccess**
   - Uses a single **virtual‑host aware** access log (per‑vhost analytics).
   - Real‑time HTML dashboard via WebSockets proxied at `/ws`.
-  - **Basic Auth** on the stats vhost; WS endpoint whitelisted with an **Origin** gate.
+  - **Basic Auth** protects the dashboard and WebSocket endpoint. GoAccess also validates the WebSocket origin.
   - Custom **bot list** and referrer filters to keep “Unique Visitors” sane.
   - Persistent DB so historical stats survive container restarts.
 
@@ -217,23 +217,10 @@ and responses served by the origin fallback use `max-age=3600` (one hour).
 
 ### 3) Stats vhost (GoAccess) with Basic Auth & WebSocket proxy
 
-```nginx
-# Protect everything by default
-auth_basic "Restricted";
-auth_basic_user_file /etc/nginx/conf.d/.htpasswd.pwd;
-
-# Real-time WS under /ws (no Basic Auth, but origin-gated)
-location /ws {
-    auth_basic off;
-    if ($http_origin !~* "^https://stats\.example\.com$") { return 403; }
-
-    proxy_pass http://goaccess:7890;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "Upgrade";
-    proxy_set_header Host $host;
-}
-```
+The [stats vhost example](data/nginx/conf.d/stats.example.com.conf.example) uses the same Basic Auth credentials for
+the HTML dashboard and WebSocket at `/ws`. [Generate the `.htpasswd` file](#generate-basic-auth-password-file-htpasswd)
+before opening the dashboard. Set `GA_WS_URL` to the WebSocket URL on the dashboard's HTTPS host and `GA_ORIGIN` to
+the dashboard's public HTTPS origin. The Certbot challenge location is available without credentials.
 
 ### 4) Access log with virtual host + UA
 

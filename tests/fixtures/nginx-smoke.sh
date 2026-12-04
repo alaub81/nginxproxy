@@ -1,9 +1,6 @@
 #!/bin/sh
 set -eu
 
-nginx -t
-nginx
-
 assert_equal() {
     if [ "$1" != "$2" ]; then
         printf 'Expected [%s], received [%s]\n' "$2" "$1" >&2

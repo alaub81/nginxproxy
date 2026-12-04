@@ -27,12 +27,12 @@ server {
     include /etc/nginx/conf.d/includes/site-defaults.conf;
     include /etc/nginx/conf.d/includes/certbot.conf;
 
+    auth_basic           "Restricted Area";
+    auth_basic_user_file /etc/nginx/conf.d/.htpasswd;
+
     location / {
         root /srv/goaccess/www;
         try_files /index.html =404;
-        # --- Basic Auth ---
-        auth_basic           "Restricted Area";
-        auth_basic_user_file /etc/nginx/conf.d/.htpasswd;
     }
 
     location /ws {
@@ -55,10 +55,9 @@ server {
         proxy_set_header Host              $host;
         proxy_http_version                 1.1;
         proxy_set_header                   Upgrade $http_upgrade;
-        proxy_set_header                   Connection ‘upgrade’;
+        proxy_set_header                   Connection "upgrade";
 
         # by default, do not forward anything
         proxy_redirect off;
-        auth_basic off;
     }
 }
