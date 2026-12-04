@@ -21,7 +21,7 @@ set -Eeuo pipefail
 # Options
 #   --delete        Delete the auto-generated block instead of creating/updating it.
 #   --no-backup     Do not create a .bak timestamped copy before writing.
-#   --dry-run       Show the resulting file to stdout; do not modify anything.
+#   --dry-run       Preview the resulting file without replacing the configuration.
 #   --conf PATH     Path to goaccess.conf (default: data/goaccess/goaccess.conf).
 #   --mode MODE     'regex' (recommended) or 'plain' (default: regex).
 #   --url URL       Source list URL (default: Matomo referrer-spam list).
@@ -56,16 +56,16 @@ Usage:
   $0 [--conf PATH] [--mode regex|plain] [--url URL] [--no-backup] [--dry-run]
      [--delete]
 
-Aktionen:
-  (Default)  Erzeugt/aktualisiert den Auto-Block zwischen BEGIN/END.
-  --delete   Löscht den Auto-Block zwischen BEGIN/END (alles andere bleibt).
+Actions:
+  (Default)  Create or update the generated block between the BEGIN and END markers.
+  --delete   Remove the generated block between the BEGIN and END markers.
 
-Optionen:
-  --conf PATH     Pfad zur goaccess.conf (Default: $CONF_FILE)
+Options:
+  --conf PATH     Path to goaccess.conf (Default: $CONF_FILE)
   --mode MODE     regex|plain (Default: $MODE)
-  --url URL       Matomo-Referrer-Spam-Liste (Default: $LIST_URL)
-  --no-backup     Kein Backup vor dem Schreiben
-  --dry-run       Nur Vorschau, keine Änderungen
+  --url URL       Matomo referrer spam list (Default: $LIST_URL)
+  --no-backup     Skip the backup
+  --dry-run       Preview the result without replacing the configuration
 EOF
 }
 
@@ -80,7 +80,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --delete) DO_DELETE=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unbekannte Option: $1" >&2; usage; exit 2 ;;
+    *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
 done
 
@@ -92,7 +92,7 @@ tmp_new="$(mktemp)"
 trap 'rm -f "$tmp_in" "$tmp_rules" "$tmp_new"' EXIT
 
 # ------------------------------------------------------------
-# Datei vorbereiten
+# Prepare the configuration file
 mkdir -p "$(dirname "$CONF_FILE")"
 if [[ ! -f "$CONF_FILE" ]]; then
   : > "$CONF_FILE"
@@ -101,37 +101,37 @@ fi
 # Backup
 if [[ $DO_BACKUP -eq 1 && $DO_DELETE -eq 0 ]]; then
   cp -a "$CONF_FILE" "$CONF_FILE.bak.$(date +%Y%m%d%H%M%S)"
-  echo ">> Backup erstellt: $CONF_FILE.bak.*"
+  echo ">> Created backup: $CONF_FILE.bak.*"
 fi
 
 # ------------------------------------------------------------
-# DELETE-PFAD
+# Remove the generated block
 if [[ $DO_DELETE -eq 1 ]]; then
   if ! grep -qF "$BEGIN_MARK" "$CONF_FILE"; then
-    echo ">> Kein Auto-Block gefunden (BEGIN-Marker fehlt). Nichts zu löschen."
+    echo ">> No generated block found (missing BEGIN marker)."
     exit 0
   fi
 
-  # Optionales Backup auch beim Löschen sinnvoll:
+  # Back up the configuration before removal.
   if [[ $DO_BACKUP -eq 1 ]]; then
     cp -a "$CONF_FILE" "$CONF_FILE.bak.$(date +%Y%m%d%H%M%S)"
-    echo ">> Backup erstellt: $CONF_FILE.bak.*"
+    echo ">> Created backup: $CONF_FILE.bak.*"
   fi
 
-  echo ">> Lösche Auto-Block…"
+  echo ">> Removing the generated block…"
   awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
     $0 == b { inside=1; deleted=1; next }
     inside && $0 == e { inside=0; next }
     !inside { print }
     END {
       if (!deleted) {
-        # Falls BEGIN nie gesehen -> nichts zu tun
+        # Skip removal when the BEGIN marker is absent.
       }
     }
   ' "$CONF_FILE" > "$tmp_new"
 
   if [[ $DRY_RUN -eq 1 ]]; then
-    echo ">> DRY-RUN: Änderungen werden NICHT geschrieben. Vorschau:"
+    echo ">> DRY RUN: Preview of the resulting configuration:"
     echo "--------------------------------------------------------"
     cat "$tmp_new"
     echo "--------------------------------------------------------"
@@ -139,22 +139,22 @@ if [[ $DO_DELETE -eq 1 ]]; then
   fi
 
   mv "$tmp_new" "$CONF_FILE"
-  echo ">> Fertig. Auto-Block entfernt aus: $CONF_FILE"
+  echo ">> Removed the generated block from: $CONF_FILE"
   exit 0
 fi
 
 # ------------------------------------------------------------
-# UPDATE/ERZEUGEN-PFAD
+# Create or update the generated block
 ts="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-echo ">> Lade Liste: $LIST_URL"
+echo ">> Downloading the list: $LIST_URL"
 curl -fsSL "$LIST_URL" -o "$tmp_in"
 
 case "$MODE" in
   regex)
     awk -v d="ignore-referrer" -v src="$LIST_URL" -v gen="$ts" '
       BEGIN {
-        print "# Quelle: " src
-        print "# Generiert: " gen
+        print "# Source: " src
+        print "# Generated: " gen
       }
       /^[[:space:]]*($|#)/ { next }
       {
@@ -171,9 +171,9 @@ case "$MODE" in
   plain)
     awk -v d="ignore-referrer" -v src="$LIST_URL" -v gen="$ts" '
       BEGIN {
-        print "# Quelle: " src
-        print "# Generiert: " gen
-        print "# HINWEIS: Plain-Needles können false positives verursachen."
+        print "# Source: " src
+        print "# Generated: " gen
+        print "# Plain substring matches can cause false positives."
       }
       /^[[:space:]]*($|#)/ { next }
       {
@@ -186,14 +186,14 @@ case "$MODE" in
     ' "$tmp_in" | sort -u > "$tmp_rules"
     ;;
   *)
-    echo "Ungültiger MODE: $MODE (erwartet: regex|plain)" >&2
+    echo "Invalid mode: $MODE (expected regex or plain)" >&2
     exit 2
     ;;
 esac
 
 rules_cnt="$(grep -c '^ignore-referrer ' "$tmp_rules" || true)"
-echo ">> $rules_cnt Regeln erzeugt."
-echo ">> Auto-Block aktualisieren…"
+echo ">> Generated $rules_cnt rules."
+echo ">> Updating the generated block…"
 
 awk -v b="$BEGIN_MARK" -v e="$END_MARK" -v fn="$tmp_rules" '
   BEGIN {
@@ -217,7 +217,7 @@ awk -v b="$BEGIN_MARK" -v e="$END_MARK" -v fn="$tmp_rules" '
 ' "$CONF_FILE" > "$tmp_new"
 
 if [[ $DRY_RUN -eq 1 ]]; then
-  echo ">> DRY-RUN: Änderungen werden NICHT geschrieben. Vorschau:"
+  echo ">> DRY RUN: Preview of the resulting configuration:"
   echo "--------------------------------------------------------"
   cat "$tmp_new"
   echo "--------------------------------------------------------"
@@ -225,6 +225,6 @@ if [[ $DRY_RUN -eq 1 ]]; then
 fi
 
 mv "$tmp_new" "$CONF_FILE"
-echo ">> Fertig. Datei aktualisiert: $CONF_FILE"
-echo "Prüfen:"
+echo ">> Updated configuration: $CONF_FILE"
+echo "Verify the generated block:"
 echo "  grep -n -E '^(# >>>|ignore-referrer|# <<<)' '$CONF_FILE' | head -60"

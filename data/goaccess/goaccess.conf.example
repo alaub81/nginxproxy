@@ -28,7 +28,7 @@ db-path /srv/db
 # Only keeps last X days of data.
 keep-last 90
 
-# Statische Typen erweitern (sonst zählt GoAccess sie nicht als „static“)
+# Add extensions that GoAccess should count as static assets.
 static-file .css
 static-file .js
 static-file .png

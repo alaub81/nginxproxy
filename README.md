@@ -21,11 +21,11 @@ with **Nginx**, handles **TLS automation with Certbot**, serves **next‑gen ima
 - **Hardened reverse proxy**
   - HTTP/2, SNI, and strict security headers (HSTS, X‑Content‑Type‑Options, etc.).
   - Clean separation via `includes/` for security headers, caching, certbot, and upstream maps.
-  - ENV‑driven backend mapping so TEST/PROD switches are minimal.
+  - Shared upstream definitions for application backends.
 
 - **Smart image delivery with imgproxy**
   - Content negotiation: AVIF → WebP → PNG/JPEG fallback based on `Accept`.
-  - Long‑lived, immutable caching with variant‑aware cache keys.
+  - Variant-aware cache keys and long-lived, immutable caching for versioned images.
   - **Failover:** if imgproxy is unavailable, Nginx falls back to origin thumbnails.
   - SVG passthrough (no accidental raster conversion).
 
@@ -178,45 +178,7 @@ background loop.
 
 ---
 
-## Development and checks
-
-Run `./tests/linter-check.sh` and `./tests/test-check.sh` from the checkout.
-The [repository checks guide](tests/README.md) lists the tools and explains the Compose and Nginx checks.
-
-## Folder layout (typical)
-
-```txt
-.
-├─ compose.yml
-├─ compose.local.yml.example
-├─ .env
-├─ geoipupdate.env
-├─ data/
-│  ├─ nginx/
-│  │  └─ conf.d/
-│  │     ├─ global.conf
-│  │     ├─ <vhosts>.conf
-│  │     └─ includes/
-│  │        ├─ security.conf
-│  │        ├─ certbot.conf
-│  │        ├─ cache.conf
-│  │        └─ upstreams.map.conf
-│  ├─ letsencrypt/
-│  │  ├─ conf/            # certs (mounted read-only into nginx)
-│  │  └─ webroot/         # HTTP-01 challenge files
-│  └─ goaccess/
-│     ├─ goaccess.conf
-│     └─ browsers.list
-├─ issue-from-list.sh
-├─ domains.list
-├─ nginx_imgproxy_testing.sh
-└─ goaccess-referrer-ignore.sh
-
-```
-
----
-
-## Configuration highlights
+## Advanced use
 
 ### 1) Certbot challenge (works for issuance **and** renewals)
 
@@ -256,85 +218,7 @@ the HTML dashboard and WebSocket at `/ws`. [Generate the `.htpasswd` file](#gene
 before opening the dashboard. Set `GA_WS_URL` to the WebSocket URL on the dashboard's HTTPS host and `GA_ORIGIN` to
 the dashboard's public HTTPS origin. The Certbot challenge location is available without credentials.
 
-### 4) Access log with virtual host + UA
-
-```nginx
-# http {} block
-log_format vcombined '$host $remote_addr - $remote_user '
-                     '[$time_local] "$request" $status $body_bytes_sent '
-                     '"$http_referer" "$http_user_agent"';
-access_log /var/log/nginx/access_all.log vcombined;
-```
-
----
-
-## Environment Configuration (`.env`) — Reference
-
-This chapter documents every variable in `nginxproxy/.env.example` and when/how to change it. Copy the file to `.env` and adjust the values for your setup.
-
----
-
-### Project basics
-
-| Variable | Example | Purpose | Notes |
-|---|---|---|---|
-| `PROJECT_NAME` | `nginxproxy` | Docker Compose project name | Used as container/network prefix. Keep it short and stable. |
-
----
-
-### GoAccess (real-time analytics)
-
-| Variable | Example | Purpose | Notes |
-|---|---|---|---|
-| `GOACCESS_PORT` | `127.0.0.1:7890` | Bind address for GoAccess WebSocket server | Keep it on `127.0.0.1` and proxy it via NGINX; don’t expose publicly. |
-| `GA_SSL_KEY` | `/etc/letsencrypt/live/stats.example.com/privkey.pem` | TLS key used by GoAccess itself | Use certs that match your stats domain. |
-| `GA_SSL_CERT` | `/etc/letsencrypt/live/stats.example.com/fullchain.pem` | TLS full chain for GoAccess | Same certificate pair as your stats vhost. |
-| `GA_WS_URL` | `wss://stats.example.com/ws` | External WS URL GoAccess advertises to the HTML page | Must be `wss://…` when served behind HTTPS. |
-| `GA_ORIGIN` | `https://stats.example.com` | Allowed browser origin for WebSocket connections | Must match the public URL serving the dashboard. |
-
-**Tips**
-
-- To terminate TLS at Nginx, clear `GA_SSL_KEY` and `GA_SSL_CERT` and use `proxy_pass http://goaccess_backend` in the
-  `/ws` location. Keep `GOACCESS_PORT` bound to `127.0.0.1`.
-- Ensure your NGINX vhost forwards `Upgrade` and `Connection` headers for WebSocket.
-
----
-
-### imgproxy (on-the-fly image optimization)
-
-| Variable | Example | Purpose | Notes |
-|---|---|---|---|
-| `IMGPROXY_BIND` | `127.0.0.1:8989` | Bind address for imgproxy | Keep it on loopback; vhost proxies requests. |
-| `IMGPROXY_ALLOWED_SOURCES` | `http://127.0.0.1:8080` | Comma-separated list of allowed source origins | Add all backends that serve your original images (MediaWiki, test env, etc.). |
-| `IMGPROXY_ALLOW_LOOPBACK_SOURCE_ADDRESSES` | `true` | Allow `127.0.0.1`/`localhost` as image sources | Useful in container-to-container setups. |
-| `IMGPROXY_ENFORCE_WEBP` | `false` | Force WebP output for all clients | Usually keep `false` and negotiate by `Accept`. |
-| `IMGPROXY_PREFER_WEBP` | `false` | Prefer WebP when client supports it | You can negotiate in NGINX; leaving `false` is fine. |
-| `IMGPROXY_QUALITY` | `75` | Default quality for non-WebP formats | 70–80 is a good balance. |
-| `IMGPROXY_WEBP_QUALITY` | `75` | Quality for WebP output | Can often be a bit lower for similar visual quality. |
-| `IMGPROXY_STRIP_METADATA` | `true` | Remove EXIF/ICC/etc. | Saves bytes and avoids leaking camera/location data. |
-| `IMGPROXY_MAX_SRC_RESOLUTION` | `50` | Max source megapixels (width × height ÷ 1e6) | Protects against huge inputs; set `0` to disable. |
-| `IMGPROXY_DOWNLOAD_TIMEOUT` | `5` | Max seconds to fetch source image | Tune if backends are slow. |
-| `IMGPROXY_READ_REQUEST_TIMEOUT` | `5` | Max seconds to read request | Safety limit for slow clients. |
-
-**Security recommendations**
-
-- Keep imgproxy bound to `127.0.0.1` and only reachable via NGINX.
-
----
-
-### Timezone
-
-| Variable | Example | Purpose |
-|---|---|---|
-| `TZ` | `Europe/Berlin` | Container timezone for logs and time-based tasks. |
-
----
-
-## goaccess
-
-### `goaccess-referrer-ignore.sh`
-
-## generate Basic Auth Password file (.htpasswd)
+### Generate Basic Auth password file (.htpasswd)
 
 Use the Apache HTTP Server image to create the password file. Replace `stats` with your username when running these
 commands. The command prompts for a password.
@@ -365,35 +249,35 @@ To test renewal for the example certificate, substitute your certificate name be
 docker compose exec -T certbot certbot renew --cert-name example.com --dry-run
 ```
 
-## NGINX + IMGProxy Cache Test Suite `nginx_imgproxy_testing.sh`
+## Configuration and operation
 
-A compact Bash script to verify end‑to‑end image delivery and HTML/CDN caching for the NGINX / MediaWiki stack
-(NGINX reverse proxy + IMGProxy + MediaWiki). It prints focused headers and clear **OK/WARN/FAIL** results for each step.
+Set the environment and Compose file selection in `.env`. Keep access credentials in the local environment files
+and preserve `data/letsencrypt/` and named volumes when updating. Use `docker compose stop` to stop the stack
+and `docker compose start` to restart its existing containers.
 
-- Image cache warmup (**MISS → HIT**) with `X-Cache` validation
-- Content negotiation via `Accept:` (**AVIF**, **WebP**, PNG fallback)
-- Logged‑in/cache‑bypass checks (cookies, `?nocache=1`, `action=edit`, POST)
-- Validator passthrough (**ETag**, **Last‑Modified**) and optional fallback detection
-- Optional direct tests against **IMGProxy** (including **304 revalidation**)
+- [Documentation index](docs/README.md) lists all guides.
+- [Configuration reference](docs/configuration.md) covers defaults, vhosts, and service environment variables.
+- [Operations guide](docs/operations.md) covers updates, backup, restore, and runtime permissions.
 
-### Configuration
+## Development and checks
 
-The script is self‑contained. Edit the **CONFIGURATION** block at the top:
+Run `./tests/linter-check.sh` and `./tests/test-check.sh` from the checkout.
+See the [development guide](docs/development.md) for CI, secret scanning, and the optional MediaWiki cache checks.
 
-- `HOST`, `IMG` – target host and an existing image path
-- `BASE_URL`, `PAGE_CACHEABLE`, `PAGE_START` – pages used for HTML/CDN checks
-- `NEGATE_QS_FOR_NEG` – use image URL without query for negotiation tests (default: `1`)
-- `EXPECT_FALLBACK` – set `1` only when you intentionally stop IMGProxy to verify fallback
-- `IMGPROXY_LOCAL`, `MW_BACKEND_IMAGEURL` – enable optional direct IMGProxy checks
+## Help and security
 
-> Requirements: `bash`, `curl`
+For startup failures, check `docker compose ps` and the affected service's logs with
+`docker compose logs SERVICE`. Use `docker compose exec -T nginx nginx -t` to diagnose vhost configuration errors.
 
-## Usage
+Open a [GitHub issue](https://github.com/alaub81/nginxproxy/issues) for bugs or setup questions. Include the relevant
+versions and sanitized logs or configuration. Follow the [security policy](SECURITY.md) for vulnerability reports.
 
-```bash
-chmod +x ./nginx_imgproxy_testing.sh
-./nginx_imgproxy_testing.sh
-```
+## Support this project
 
-The script prints the relevant response headers and summarizes results at the end.
-A non‑zero exit code indicates at least one **FAIL**.
+You can support maintenance through [Buy Me a Coffee](https://www.buymeacoffee.com/alaub81).
+
+## License and credits
+
+This repository is released under the [MIT License](LICENSE). The stack uses [Nginx](https://nginx.org/),
+[Certbot](https://certbot.eff.org/), [imgproxy](https://imgproxy.net/), [GoAccess](https://goaccess.io/),
+and [GeoIPUpdate](https://github.com/maxmind/geoipupdate).
