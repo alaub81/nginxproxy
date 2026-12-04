@@ -1,3 +1,4 @@
+# Replace these placeholders with names you control. The first name on a line is the certificate name.
 example.com www.example.com
-stats.example.com
-example.org www.example.org blog.example.org
+# Uncomment and adjust this line if you use the optional GoAccess vhost.
+# stats.example.com

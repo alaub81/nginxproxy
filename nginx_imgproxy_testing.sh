@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
 #
-# LHlab wiki – NGINX + IMGProxy Image & HTML Cache Test Suite (v1.3)
+# NGINX + IMGProxy Image & HTML Cache Test Suite (v1.3)
 # ------------------------------------------------------------------
 # This script runs comprehensive tests for:
 #   • Image delivery via NGINX + IMGProxy (cache warmup, content negotiation, validators, fallback)
 #   • HTML/CDN caching behaviour on a cacheable article and the start page
 #
-# Code comments are in English (per request).
 # Output shows OK/FAIL/WARN and prints the key headers for each step.
 #
 # HOW TO RUN
 # ----------
-#   chmod +x lhlab_imgproxy_test_v1_3.sh
-#   ./lhlab_imgproxy_test_v1_3.sh
+#   chmod +x nginx_imgproxy_testing.sh
+#   ./nginx_imgproxy_testing.sh
 #
 # No need to export variables in the shell — adjust them in the CONFIGURATION block below.
 # Exit code is non‑zero if any critical FAIL occurs.
@@ -21,15 +20,15 @@
 # CONFIGURATION (edit values on the right-hand side)
 # -------------------------------------------------
 # Target host (FQDN) to test via HTTPS (reverse‑proxy with NGINX in front)
-HOST="lhlab.wiki"
+HOST="www.example.test"
 # Path to an existing image on HOST; may include a query string (e.g. ?v=123)
-IMG="/images/9/91/GlobeView_Logo_Big.png"
+IMG="/images/example.png"
 # Canonical base URL for HTML checks
-BASE_URL="https://lhlab.wiki"
+BASE_URL="https://${HOST}"
 # A cacheable article page (used to verify MISS→HIT and s-maxage behaviour)
-PAGE_CACHEABLE="/wiki/Docker_Backup_und_Restore_-_eine_kleine_Anleitung"
+PAGE_CACHEABLE="/wiki/Example_article"
 # Your start page (headers are printed for info)
-PAGE_START="/wiki/Willkommen_im_LHlab"
+PAGE_START="/wiki/Main_Page"
 #
 # Accept headers used to steer content negotiation
 AVIF='image/avif,image/webp;q=0.9,image/*;q=0.8,*/*;q=0.5'
@@ -44,8 +43,8 @@ EXPECT_FALLBACK=0
 # Optional: direct tests against the local imgproxy (only if reachable)
 IMGPROXY_LOCAL="http://127.0.0.1:8989"
 # Full MediaWiki source URL from imgproxy's perspective (example below). Leave empty to skip.
-# Example when calling via Docker DNS:  MW_BACKEND_IMAGEURL="http://mediawiki_test/images/1/14/Docker_small_logo.jpg"
-MW_BACKEND_IMAGEURL="http://127.0.0.1:8093/images/9/91/GlobeView_Logo_Big.png"
+# Example: MW_BACKEND_IMAGEURL="http://127.0.0.1:8080/images/example.png"
+MW_BACKEND_IMAGEURL=""
 # ------------------------------------------------------------------
 
 # Do not exit on first error; we gather results and report at the end.
@@ -70,7 +69,7 @@ curl_headers_H() { curl -s -D - -H "$1" "$2" -o /dev/null; }
 hdr() { awk -v IGNORECASE=1 -v key="$1" 'BEGIN{FS=": *"} $1 ~ "^"key"$" { sub(/\r$/,"",$2); print $2; exit }'; }
 focus() { echo "$1" | grep -Ei '^(HTTP/|x-cache|x-cache-status|x-imgproxy-fallback|content-type|cache-control|etag|last-modified|vary|age|expires):' || true; }
 
-echo "== LHlab wiki – NGINX + IMGProxy Image & HTML Cache Test Suite (v1.3) =="
+echo "== NGINX + IMGProxy Image & HTML Cache Test Suite (v1.3) =="
 printf "Host: %s\nIMG:  %s\n" "$HOST" "$IMG"; line
 
 # -----------------------

@@ -13,13 +13,9 @@ services:
       # Certificates and Webroot for Certbot
       - ./data/letsencrypt/webroot:/srv/certbot/www:ro
       - ./data/letsencrypt/conf:/etc/letsencrypt:ro
-      # Mailcow SSL Certificates (comment if not needed)
-      - /opt/mailcow-dockerized/data/assets/ssl:/etc/ssl/mail/:ro
       # GoAccess-HTML
       - goaccess_www:/srv/goaccess/www:ro
     restart: unless-stopped
-    depends_on:
-      - goaccess
     network_mode: "host"
 
   imgproxy:

@@ -1,0 +1,17 @@
+.DS_Store
+
+# Local settings and runtime data
+/.env
+/geoipupdate.env
+/domains.list
+/docker-compose.override.yml
+/data/letsencrypt/
+/data/goaccess/goaccess.conf
+/data/goaccess/browsers.list
+/data/logrotate/nginx-access
+
+# Keep public templates and the shared CSP include under version control.
+/data/nginx/conf.d/**
+!/data/nginx/conf.d/**/
+!/data/nginx/conf.d/**/*.example
+!/data/nginx/conf.d/includes/csp.conf

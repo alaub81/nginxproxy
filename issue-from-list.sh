@@ -1,102 +1,69 @@
 #!/usr/bin/env bash
-#########################################################################
-#issue-from-list.sh
-#This Script uses a running certbot docker container to issue letsencrypt
-#SSL certificates for Domains listed in a txt file.
-#by A. Laub
-#andreas[-at-]laub-home.de
-#
-# Please at first define all domains in txt list file
-# (default: domains.list) - space seperated:
-# www.example.de test.example.de
-# first domain will be the name of cert (www.example.de)
-# one certificate per line will be generated:
-# domains.list example:
-# > www.example.de test.example.de
-# > stats.example.com
-# > www.example.com test.example.com
-# > www.example.tld test.example.tld
-#########################################################################
-
+# Use the running Compose Certbot service to issue one certificate per line.
+# The first domain on a line is its certificate name.
 set -euo pipefail
 
-# === Domainlist ===
-# File with domain lists (one list per line, separate domains with spaces)
-# Example:
-# example.com www.example.com
-# example.org www.example.org blog.example.org
-# domains.list is used as the default, or the first parameter.
 DOMAINS_FILE="${1:-domains.list}"
-
-# === Konfig ===
-# Email for registration with Let’s Encrypt
-EMAIL="<YOURMAILADDRESS>"
-# Webroot path for validation (must match the Nginx setup)
+EMAIL="${CERTBOT_EMAIL:-}"
 WEBROOT="/data/letsencrypt"
-# Let’s Encrypt Staging true/false
-STAGING=true
-# Dry run true/false
-DRYRUN=true
-# If you are working in Docker, set:
-# CERTBOT_BIN='docker compose run --rm certbot certbot'
-CERTBOT_BIN="docker compose exec -T certbot certbot"
-# Optional: Nginx reload after successful run (leave blank to skip)
-# uncomment the following line to enable reload
-#RELOAD="docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload"
+STAGING="${CERTBOT_STAGING:-true}"
+DRYRUN="${CERTBOT_DRY_RUN:-true}"
+CERTBOT_BIN="${CERTBOT_BIN:-docker compose exec -T certbot certbot}"
+RELOAD="${RELOAD:-}"
 
-# === do the job ===
-[[ -f "$DOMAINS_FILE" ]] || { echo "Datei nicht gefunden: $DOMAINS_FILE" >&2; exit 1; }
-
-args_common=(--agree-tos
-    --no-eff-email
-    --webroot -w "$WEBROOT"
-    --non-interactive
-    --text --email "$EMAIL"
-    --key-type ecdsa
-    --expand)
-[[ "$STAGING" = true ]] && args_common+=(--staging)
-[[ "$DRYRUN"  = true ]] && args_common+=(--dry-run)
-
-# Open file on FD 3 so that STDIN remains free
-exec 3< "$DOMAINS_FILE"
-
-while IFS= read -r raw <&3 || [[ -n "${raw:-}" ]]; do
-  # Remove comments/blank lines + clean CR
-  line="${raw%%#*}"; line="${line//$'\r'/}"; line="$(echo "$line" | xargs || true)"
-  [[ -z "$line" ]] && continue
-
-  # Optional: Allow commas as separators
-  line="${line//,/ }"
-
-  # Domains in Array, 1. Domain = cert-name
-  read -r -a doms <<<"$line"
-  certname="${doms[0]}"
-
-  # -d Build arguments
-  dargs=()
-  for d in "${doms[@]}"; do dargs+=( -d "$d" ); done
-
-  echo "==> Zertifikat: $certname  | Domains: ${doms[*]}"
-
-  # --- Call: Close STDIN and catch errors ---
-  set +e
-  $CERTBOT_BIN certonly --cert-name "$certname" "${args_common[@]}" "${dargs[@]}" </dev/null
-  rc=$?
-  set -e
-
-  if [[ $rc -ne 0 ]]; then
-    echo "WARN: certbot für '$certname' schlug fehl (RC=$rc). Gehe zur nächsten Zeile weiter." >&2
-    continue
-  fi
-done
-
-# Close FD 3
-exec 3<&-
-
-# optional nginx reload
-if [[ -n "${RELOAD:-}" ]]; then
-  echo "==> Nginx reload"
-  sh -c "$RELOAD"
+if [[ ! -f "$DOMAINS_FILE" ]]; then
+    printf 'Domain list not found: %s\n' "$DOMAINS_FILE" >&2
+    exit 1
+fi
+if [[ -z "$EMAIL" ]]; then
+    printf 'Set CERTBOT_EMAIL to your certificate registration email.\n' >&2
+    exit 1
+fi
+if [[ ! "$STAGING" =~ ^(true|false)$ || ! "$DRYRUN" =~ ^(true|false)$ ]]; then
+    printf 'CERTBOT_STAGING and CERTBOT_DRY_RUN must be true or false.\n' >&2
+    exit 1
 fi
 
-echo "Fertig."
+read -r -a certbot_command <<<"$CERTBOT_BIN"
+args_common=(--agree-tos --no-eff-email --webroot -w "$WEBROOT"
+             --non-interactive --text --email "$EMAIL" --key-type ecdsa --expand)
+if [[ "$STAGING" == true ]]; then
+    args_common+=(--staging)
+fi
+if [[ "$DRYRUN" == true ]]; then
+    args_common+=(--dry-run)
+fi
+
+attempted=0
+failed=0
+while IFS= read -r raw <&3 || [[ -n "$raw" ]]; do
+    line="${raw%%#*}"
+    line="${line//$'\r'/}"
+    line="${line//,/ }"
+    [[ "$line" =~ [^[:space:]] ]] || continue
+
+    read -r -a domains <<<"$line"
+    certificate="${domains[0]}"
+    domain_args=()
+    for domain in "${domains[@]}"; do
+        domain_args+=(-d "$domain")
+    done
+
+    attempted=1
+    printf 'Certificate %s (%s)\n' "$certificate" "${domains[*]}"
+    if ! "${certbot_command[@]}" certonly --cert-name "$certificate" "${args_common[@]}" "${domain_args[@]}" </dev/null; then
+        printf 'Certbot failed for %s.\n' "$certificate" >&2
+        failed=1
+    fi
+done 3<"$DOMAINS_FILE"
+
+if [[ "$attempted" == 0 ]]; then
+    printf 'No domains found in %s.\n' "$DOMAINS_FILE" >&2
+    exit 1
+fi
+if [[ "$failed" == 1 ]]; then
+    exit 1
+fi
+if [[ -n "$RELOAD" ]]; then
+    sh -c "$RELOAD"
+fi

@@ -45,103 +45,107 @@ with **Nginx**, handles **TLS automation with Certbot**, serves **next‑gen ima
 
 ## Prerequisites
 
-- Docker & Docker Compose
-- DNS A/AAAA records pointing to your host
-- Ports **80** and **443** reachable from the internet
-
----
+- Docker Engine on Linux with Docker Compose v2. Nginx and imgproxy use host networking.
+- A free port 80 for the HTTP quickstart. For public HTTPS, free ports 80 and 443 and DNS records for your domains
+  pointing to this host. Publish AAAA records only when the server is reachable over IPv6.
+- A backend for the HTTPS application example. The example uses MediaWiki on `127.0.0.1:8080`.
 
 ## Quickstart
 
-1. **Clone & enter the repository**
+### 1. Start the HTTP service
 
-   ```bash
-   cd /opt
-   git clone https://github.com/alaub81/nginxproxy.git
-   cd nginxproxy
-   ```
+Clone the repository into a writable directory and run the initialization commands from the checkout.
+These copy commands are for a fresh installation. On an existing installation, keep your local configuration and
+`data/letsencrypt/`.
 
-2. **Copy example files (adjust parameters as needed)**
+```bash
+git clone https://github.com/alaub81/nginxproxy.git
+cd nginxproxy
 
-   ```bash
-   # Environment
-   cp .env.example .env
-   cp geoipupdate.env.example geoipupdate.env
+cp .env.example .env
+cp geoipupdate.env.example geoipupdate.env
+cp domains.list.example domains.list
 
-   # Nginx vhosts & includes
-   cp -r data/nginx/conf.d/global.conf.example data/nginx/conf.d/global.conf
-   cp -r data/nginx/conf.d/includes/certbot.conf.example data/nginx/conf.d/includes/certbot.conf
-   cp -r data/nginx/conf.d/includes/security-headers.conf.example data/nginx/conf.d/includes/security-headers.conf
-   cp -r data/nginx/conf.d/includes/site-defaults.conf.example data/nginx/conf.d/includes/site-defaults.conf
-   cp -r data/nginx/conf.d/includes/ssl.conf.example data/nginx/conf.d/includes/ssl.conf
+for example in data/nginx/conf.d/{default_vhost,global}.conf.example data/nginx/conf.d/includes/*.conf.example; do
+    cp "$example" "${example%.example}"
+done
+mkdir -p data/letsencrypt/{conf,webroot,lib,logs}
 
-   # Copy at first the default vhost to get the ssl issueing running
-   cp -r data/nginx/conf.d/default_vhost.conf.example data/nginx/conf.d/default_vhost.conf
+docker compose config --quiet
+docker compose up -d nginx certbot
+docker compose exec -T nginx nginx -t
+docker compose exec -T nginx curl --fail --silent --show-error http://127.0.0.1/
+```
 
-   # Certbot webroot & config (persisted)
-   mkdir -p data/letsencrypt/{conf,webroot,lib,logs}
+The last command prints `nginxproxy is ready`. Only Nginx and Certbot start. The copied
+`geoipupdate.env` supplies the file Compose expects. MaxMind credentials are only needed if you enable GoAccess.
 
-   # GoAccess config & dashboards
-   cp data/goaccess/goaccess.conf.example data/goaccess/goaccess.conf
-   cp data/goaccess/browsers.list.example data/goaccess/browsers.list
+### 2. Issue certificates for your domains
 
-   # Logrotate sidecar
-   cp data/logrotate/nginx-access.example data/logrotate/nginx-access
-   ```
+Edit `domains.list` to replace the example domains with names you control. The first name on each line is the
+certificate name under `data/letsencrypt/conf/live/`. The initial HTTP vhost serves the ACME webroot for all of
+these names before any HTTPS vhost is enabled.
 
-3. **Define certificates to issue**
+Set a real registration email. Run a dry run first, then issue the real certificate when the test succeeds.
 
-   - Edit `issue-from-list.sh` variables on top
-   - Edit `domains.list` — *one certificate per line*, first domain is the cert name:
+```bash
+export CERTBOT_EMAIL=admin@example.com
+./issue-from-list.sh
+CERTBOT_STAGING=false CERTBOT_DRY_RUN=false ./issue-from-list.sh
+```
 
-     ```text
-     example.com www.example.com
-     stats.example.com
-     ```
+The first invocation tests against Let's Encrypt staging. The second saves the certificate and key. Keep HTTP port 80
+reachable for automatic renewal. The Certbot container checks for renewals daily, and Nginx reloads its certificates
+periodically. You can also reload Nginx after a successful renewal.
 
-4. **Bring the stack up**
+### 3. Enable the HTTPS application vhost
 
-   ```bash
-   docker compose up -d
-   ```
+Copy the MediaWiki example and edit the copy. Replace `example.com`, `www.example.com` and the certificate directory
+with the names used in step 2. The apex and `www` names in the example share one certificate. If MediaWiki runs on a
+different address, update the `website_prod` upstream in `data/nginx/conf.d/global.conf`, the image source in the
+vhost and `IMGPROXY_ALLOWED_SOURCES` in `.env`.
 
-5. **Issue certificates (staging/dry‑run first)**
+```bash
+cp data/nginx/conf.d/www.example.com.conf.example data/nginx/conf.d/www.example.com.conf
+# Edit the copied vhost before starting imgproxy and reloading Nginx.
+docker compose up -d imgproxy
+docker compose exec -T nginx nginx -t
+docker compose exec -T nginx nginx -s reload
+```
 
-   ```bash
-   ./issue-from-list.sh domains.list   # uses the running certbot container
-   ```
+With the application running, open `https://www.example.com/wiki/Main_Page` using your real host name.
+The page should load over HTTPS. An HTTP request to the same host should redirect to HTTPS, and Certbot's
+HTTP-01 challenge path remains available on port 80.
 
-   - The script supports `--staging` / `--dry-run` toggles internally; switch off for production issuance.
-   - Change the email address on top of the script
-   - after using the `dry-run` and `staging`, just set it to false on top of the script.
+### Optional GoAccess and log rotation
 
-6. **Enable stats vhost**
+For live analytics, add your stats host to `domains.list` and issue its certificate as in step 2. Fill in the
+MaxMind credentials in `geoipupdate.env` and set `GA_SSL_CERT`, `GA_SSL_KEY`, `GA_ORIGIN` and `GA_WS_URL` in
+`.env` for that host. Copy the following examples, then edit the stats vhost to match the host and certificate.
+[Create its Basic Auth password file](#generate-basic-auth-password-file-htpasswd) before activating it.
 
-   - enable and configure your stats vhost.
+```bash
+cp data/goaccess/goaccess.conf.example data/goaccess/goaccess.conf
+cp data/goaccess/browsers.list.example data/goaccess/browsers.list
+cp data/nginx/conf.d/stats.example.com.conf.example data/nginx/conf.d/stats.example.com.conf
+# After editing the vhost and creating .htpasswd:
+docker compose exec -T nginx nginx -t
+docker compose up -d goaccess
+docker compose exec -T nginx nginx -s reload
+```
 
-   ```bash
-   cp -r data/nginx/conf.d/stats.example.com.conf.example data/nginx/conf.d/<stats.example.com>.conf
-   ```
+Open your stats host over HTTPS, sign in, and verify that the report shows its live connection. GoAccess starts after
+GeoIPUpdate has downloaded its databases.
 
-7. **Configure your vhosts**
-   here is an example vhost file you could use.
+If you want log rotation, activate it separately:
 
-   ```bash
-   # enable stats vhost
-   cp -r data/nginx/conf.d/www.example.com.conf.example data/nginx/conf.d/<www.example.com>.conf
-   ```
+```bash
+cp data/logrotate/nginx-access.example data/logrotate/nginx-access
+docker compose up -d logrotate
+```
 
-8. **Restart the stack**
-
-   ```bash
-   docker compose down
-   docker compose up -d
-   ```
-
-9. **Visit your sites**
-
-   - Your app vhosts (e.g., `https://www.example.com`)
-   - Real‑time stats at `https://stats.example.com` (behind Basic Auth)
+Keep any additional TLS certificate bind mounts in your deployment's `docker-compose.override.yml`. If an existing
+vhost reads certificates from a custom container path, carry that mount into the override before updating the stack.
 
 ---
 
@@ -260,7 +264,8 @@ This chapter documents every variable in `nginxproxy/.env.example` and when/how 
 
 **Tips**
 
-- If you terminate TLS at NGINX only, you can still run GoAccess with `GOACCESS_PORT=127.0.0.1:7890` and let the vhost proxy `/ws` to it.  
+- To terminate TLS at Nginx, clear `GA_SSL_KEY` and `GA_SSL_CERT` and use `proxy_pass http://goaccess_backend` in the
+  `/ws` location. Keep `GOACCESS_PORT` bound to `127.0.0.1`.
 - Ensure your NGINX vhost forwards `Upgrade` and `Connection` headers for WebSocket.
 
 ---
@@ -270,7 +275,7 @@ This chapter documents every variable in `nginxproxy/.env.example` and when/how 
 | Variable | Example | Purpose | Notes |
 |---|---|---|---|
 | `IMGPROXY_BIND` | `127.0.0.1:8989` | Bind address for imgproxy | Keep it on loopback; vhost proxies requests. |
-| `IMGPROXY_ALLOWED_SOURCES` | `http://mediawiki:8091,http://127.0.0.1:8091` | Comma-separated list of allowed source origins | Add all backends that serve your original images (MediaWiki, test env, etc.). |
+| `IMGPROXY_ALLOWED_SOURCES` | `http://127.0.0.1:8080` | Comma-separated list of allowed source origins | Add all backends that serve your original images (MediaWiki, test env, etc.). |
 | `IMGPROXY_ALLOW_LOOPBACK_SOURCE_ADDRESSES` | `true` | Allow `127.0.0.1`/`localhost` as image sources | Useful in container-to-container setups. |
 | `IMGPROXY_ENFORCE_WEBP` | `false` | Force WebP output for all clients | Usually keep `false` and negotiate by `Accept`. |
 | `IMGPROXY_PREFER_WEBP` | `false` | Prefer WebP when client supports it | You can negotiate in NGINX; leaving `false` is fine. |
@@ -291,7 +296,7 @@ This chapter documents every variable in `nginxproxy/.env.example` and when/how 
 
 | Variable | Example | Purpose |
 |---|---|---|
-| `TZ` | `Europe/Berlin` | Container timezone for logs and time-based tasks. |
+| `TZ` | `UTC` | Container timezone for logs and time-based tasks. |
 
 ---
 
@@ -301,64 +306,33 @@ This chapter documents every variable in `nginxproxy/.env.example` and when/how 
 
 ## generate Basic Auth Password file (.htpasswd)
 
-we will use the **apache http docker image** and generate the `.htpasswd` file with that container,
-because nginx does not come with a `htpasswd` binary.
+Use the Apache HTTP Server image to create the password file. Replace `stats` with your username when running these
+commands. The command prompts for a password.
 
 ```bash
-# first time, to create the .htpasswd file
+# First time only: create .htpasswd for the first user.
 docker run --rm -it \
-  -v $(pwd)/data/nginx/conf.d/:/work \
+  --mount "type=bind,source=$PWD/data/nginx/conf.d,target=/work" \
   httpd:2-alpine \
-  htpasswd -c /work/.htpasswd <username>
+  htpasswd -c /work/.htpasswd stats
 
-# without -c to append users
+# Add or update a user in an existing file.
 docker run --rm -it \
-  -v $(pwd)/data/nginx/conf.d/:/work \
+  --mount "type=bind,source=$PWD/data/nginx/conf.d,target=/work" \
   httpd:2-alpine \
-  htpasswd /work/.htpasswd <username>
-
-# none interactive, add -c if you like to create a new file
-docker run --rm \
-  -v $(pwd)/data/nginx/conf.d/:/work \
-  httpd:2-alpine \
-  htpasswd -b /work/.htpasswd <username> <password>
+  htpasswd /work/.htpasswd stats
 ```
 
-## Issue new SSL certificate
+## Issue and renew certificates
 
-if you like to issue a new certificate you need to setup DNS first. So the Domainname is pointing to the nginx servers
-IPv4 or IPv6 address. Then edit or create the `domains.list`:
+For an additional domain, point its DNS to this server and add a line to `domains.list`. See
+[the certificate issuance step](#2-issue-certificates-for-your-domains) for the staging and production commands.
+A nonzero exit from `issue-from-list.sh` means at least one certificate could not be issued.
 
-- File with domain lists (one list per line, separate domains with spaces)
-- domains.list is used as the default, or the first parameter.
-- Example:
-
-    ```txt
-    example.com www.example.com
-    example.org www.example.org blog.example.org
-    ```
-
-then start the issue script.
+To test renewal for the example certificate, substitute your certificate name below.
 
 ```bash
-chmod +x issue-from-list
-./issue-from.list.sh domains.list
-```
-
-## Renewall tests
-
-here are some comands to check if the renewal process of certbot will work.
-
-```bash
-# all certs (dryrun only)
-docker compose exec certbot certbot renew --dry-run
-
-# Only dry test a specific certificate (dryrun only)
-docker compose exec certbot certbot renew --cert-name lhlab.wiki --dry-run
-
-# Force immediate testing (even if it is not yet 30 days before expiry) (dryrun only)
-docker compose exec certbot certbot renew --cert-name lhlab.wiki --dry-run --force-renewal
-
+docker compose exec -T certbot certbot renew --cert-name example.com --dry-run
 ```
 
 ## NGINX + IMGProxy Cache Test Suite `nginx_imgproxy_testing.sh`

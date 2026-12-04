@@ -63,9 +63,9 @@ real-os true
 
 # Ignore referrer from being counted.
 #ignore-referrer www.google.com
-# Only hide referrer from being counted for certain vhosts
-hide-referrer lhlab.wiki 
-hide-referrer test.lhlab.wiki
+# Optionally hide referrers from hosts served by this stack.
+#hide-referrer www.example.com
+#hide-referrer stats.example.com
 
 # Ignore request's query string
 no-query-string true

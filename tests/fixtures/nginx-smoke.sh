@@ -18,6 +18,9 @@ get_wiki() {
         --header "Host: ${3:-www.example.com}" --header "Accept: $1" "https://127.0.0.1$2"
 }
 
+ready=$(get_http acme.example.test /)
+assert_equal "$(printf '%s\n' "$ready" | tail -n 1)" 'nginxproxy is ready'
+
 for host in acme.example.test stats.example.com www.example.com example.com; do
     challenge=$(get_http "$host" /.well-known/acme-challenge/demo)
     assert_equal "$(printf '%s\n' "$challenge" | head -n 1)" 'HTTP/1.1 200 OK'
@@ -36,7 +39,7 @@ check_redirect() {
 check_redirect stats.example.com '/report?range=7' 'https://stats.example.com/report?range=7'
 for host in www.example.com example.com; do
     check_redirect "$host" '/wiki/demo?oldid=42' 'https://www.example.com/wiki/demo?oldid=42'
-    check_redirect "$host" '/?lang=en' 'https://www.example.com/wiki/Startseite?lang=en'
+    check_redirect "$host" '/?lang=en' 'https://www.example.com/wiki/Main_Page?lang=en'
 done
 
 assert_equal "$(get_wiki '*/*' /wiki/demo)" 'origin /wiki/demo'
