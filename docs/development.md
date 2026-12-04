@@ -1,6 +1,6 @@
 # Development and checks
 
-Run these commands from the checkout:
+Run these commands from the repository root:
 
 ```bash
 ./tests/linter-check.sh
