@@ -28,5 +28,6 @@ versioned and unversioned responses. The GoAccess check verifies Basic Auth on t
 a successful upgrade with live data and rejection of missing or incorrect credentials. The ACME URL also works over HTTPS
 without credentials.
 
-CI always runs lint. It skips the behavior check only when the diff contains Markdown and license changes exclusively.
-An empty or unavailable diff runs all checks. The `CI required` job reports the result of the planned checks.
+CI always runs lint and Gitleaks. It skips the behavior check only when the diff contains Markdown and license changes
+exclusively. An empty or unavailable diff runs all checks. The `CI required` job requires lint, Gitleaks, and the planned
+behavior test result.

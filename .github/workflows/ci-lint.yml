@@ -60,9 +60,15 @@ jobs:
       - name: Validate Compose and exercise Nginx
         run: ./tests/test-check.sh
 
+  secrets:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   required:
     name: CI required
-    needs: [lint, tests]
+    needs: [lint, tests, secrets]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -70,10 +76,15 @@ jobs:
       - name: Verify the planned checks
         env:
           LINT_RESULT: ${{ needs.lint.result }}
+          GITLEAKS_RESULT: ${{ needs.secrets.result }}
           TESTS_REQUIRED: ${{ needs.lint.outputs.tests }}
           TEST_RESULT: ${{ needs.tests.result }}
         run: |
           test "$LINT_RESULT" = success
+          if [[ "$GITLEAKS_RESULT" != success ]]; then
+            printf 'Unexpected Gitleaks result: %s\n' "$GITLEAKS_RESULT" >&2
+            exit 1
+          fi
           case "$TESTS_REQUIRED:$TEST_RESULT" in
             true:success|false:skipped) ;;
             *) printf 'Unexpected test result %s (required: %s)\n' "$TEST_RESULT" "$TESTS_REQUIRED" >&2; exit 1 ;;

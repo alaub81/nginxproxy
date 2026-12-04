@@ -9,8 +9,9 @@ Run these commands from the checkout:
 
 The [checks guide](../tests/README.md) lists the required tools and test coverage.
 These are also the entry points for the [repository checks workflow](../.github/workflows/ci-lint.yml).
-Its change planner always runs lint and selects the behavior checks for changes
-that can affect the stack. The `CI required` job reports the result of that plan.
+Lint and Gitleaks run for every pull request. The change planner selects the
+behavior checks for changes that can affect the stack. The `CI required` job
+requires lint and Gitleaks to pass and verifies the planned behavior test result.
 
 Use fixture data for tests. Keep generated configuration, host certificates,
 and credentials in the ignored deployment paths. See the [Compose and runtime
@@ -18,10 +19,11 @@ settings](configuration.md#compose-selection) for layout details.
 
 ## Secret scanning
 
-The [security workflow](../.github/workflows/security.yml) scans changed commits on
-pushes and pull requests. The weekly and manual runs scan all fetched branches
-and tags, including merge-commit changes. The workflow pins Gitleaks and checks
-the release archive before running a full scan.
+`Repository checks` calls the [security workflow](../.github/workflows/security.yml)
+to scan changed commits on pushes and pull requests, including documentation-only
+changes. Weekly and manual runs scan all fetched branches and tags, including
+merge-commit changes. The workflow pins Gitleaks and checks the release archive
+before running a full scan.
 
 To reproduce the history scan with the workflow's pinned Gitleaks version, use
 a checkout with complete history and fetch all branches and tags first. Then run:

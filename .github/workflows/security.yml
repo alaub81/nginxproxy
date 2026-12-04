@@ -1,19 +1,17 @@
 name: Security — Scan
 
 "on":
-  push:
-  pull_request:
+  workflow_call:
   schedule:
     - cron: '0 3 * * 1'  # Mondays at 03:00 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
-  security-events: write
-  actions: read
+  pull-requests: read
 
 concurrency:
-  group: security-${{ github.event_name }}-${{ github.ref }}
+  group: security-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -42,6 +40,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: 'false'
           GITLEAKS_VERSION: ${{ steps.gitleaks-version.outputs.version }}
 
       - name: Scan the complete Git history
