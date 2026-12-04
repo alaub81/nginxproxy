@@ -36,10 +36,65 @@ map $sent_http_content_type $expires {
 }
 
 # --- Image format selection based on Accept header ---
-map $http_accept $imgfmt {
-    ~avif  avif;
-    ~webp  webp;
-    default png;
+# Prefer explicitly accepted AVIF/WebP. Keep PNG as the compatibility fallback.
+map $http_accept $img_accept_avif {
+    default 0;
+    "~*(?:^|,)[[:blank:]]*image/avif[[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*(?:^|,)[[:blank:]]*image/avif[[:blank:]]*(?:[;,]|$)" 1;
+}
+
+map $http_accept $img_accept_webp {
+    default 0;
+    "~*(?:^|,)[[:blank:]]*image/webp[[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*(?:^|,)[[:blank:]]*image/webp[[:blank:]]*(?:[;,]|$)" 1;
+}
+
+map "$img_accept_avif:$img_accept_webp:$img_accept_png" $imgfmt {
+    default "";
+    ~^1: avif;
+    ~^0:1: webp;
+    "0:0:1" png;
+}
+
+# A specific media range takes precedence over image/* and */*.
+map "png:$http_accept" $img_accept_png {
+    default 1;
+    "~*^png:(?:[^,]*,)*[[:blank:]]*image/png[[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*^png:(?:[^,]*,)*[[:blank:]]*image/png[[:blank:]]*(?:[;,]|$)" 1;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*image/[*][[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*image/[*][[:blank:]]*(?:[;,]|$)" 1;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*[*]/[*][[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+}
+
+map $uri $img_source_format {
+    default "";
+    ~*[.]jpe?g$ jpeg;
+    ~*[.]png$ png;
+    ~*[.]gif$ gif;
+    ~*[.]webp$ webp;
+    ~*[.]avif$ avif;
+    ~*[.]svg$ svg+xml;
+}
+
+map "$img_source_format:$http_accept" $img_accept_source {
+    default 1;
+    "~*^([a-z+]+):(?:[^,]*,)*[[:blank:]]*image/\1[[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*^([a-z+]+):(?:[^,]*,)*[[:blank:]]*image/\1[[:blank:]]*(?:[;,]|$)" 1;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*image/[*][[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*image/[*][[:blank:]]*(?:[;,]|$)" 1;
+    "~*^[^:]*:(?:[^,]*,)*[[:blank:]]*[*]/[*][[:blank:]]*(?:;[^,;]*)*;[[:blank:]]*q[[:blank:]]*=[[:blank:]]*0(?:[.]0*)?[[:blank:]]*(?:[;,]|$)" 0;
+}
+
+# Set v to a content hash and change it whenever the image bytes change.
+map $arg_v $wiki_image_cache_control {
+    default "public, max-age=3600";
+    "~*^[0-9a-f]{8,64}$" "public, max-age=2592000, immutable";
+}
+
+# Avoid far-future expiry for other image types in the MediaWiki vhosts.
+map $sent_http_content_type $wiki_expires {
+    default $expires;
+    ~*^image/ 1h;
 }
 
 # --- manual cache bypass via ?nocache=... ---

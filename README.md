@@ -201,47 +201,19 @@ location ^~ /.well-known/acme-challenge/ {
 }
 ```
 
-### 2) Image negotiation & caching (imgproxy in front, fallback to origin)
+### 2) Image negotiation and caching
 
-```nginx
-# Map Accept -> target format
-map $http_accept $imgfmt {
-    "~*image/avif"  "avif";
-    "~*image/webp"  "webp";
-    default         "png";
-}
+The [global Nginx example](data/nginx/conf.d/global.conf.example) and
+[MediaWiki vhost example](data/nginx/conf.d/www.example.com.conf.example) configure image delivery through imgproxy.
+The cache key includes the public host, full request URI and selected format. Imgproxy fetches the source by path.
 
-# Cache key must vary by format!
-proxy_cache_path /var/cache/nginx/img levels=1:2 keys_zone=img_cache:50m inactive=30d max_size=5g;
+AVIF and WebP are preferred when explicitly accepted. PNG is the compatibility fallback. An explicit `q=0` excludes
+that format. If imgproxy cannot produce an accepted format, Nginx tries the original image and returns HTTP 406 if the
+client also excludes the original format. Image responses vary by `Accept`.
 
-location ~* ^/images/(?:thumb/)?(.+\.(?:jpe?g|png|gif|webp|avif))$ {
-    set $src "http://mediawiki$uri$is_args$args";   # or env-driven upstream
-
-    # variant-aware cache
-    proxy_cache        img_cache;
-    proxy_cache_key    "$scheme$proxy_host$uri|$imgfmt";
-    add_header X-Cache $upstream_cache_status always;
-
-    # pass to imgproxy
-    proxy_pass http://imgproxy:8989/insecure/plain/$src@$imgfmt;
-
-    # serve stale on trouble & fallback to origin
-    proxy_cache_use_stale error timeout invalid_header http_500 http_502 http_503 http_504 updating;
-    proxy_next_upstream  error timeout http_500 http_502 http_503 http_504 non_idempotent;
-    error_page 502 503 504 = @origin_fallback;
-
-    proxy_hide_header Vary;
-    add_header Vary Accept always;
-    expires 30d;
-    add_header Cache-Control "public, max-age=2592000, immutable";
-}
-
-location @origin_fallback {
-    proxy_pass http://mediawiki;
-    expires 30d;
-    add_header Cache-Control "public, max-age=2592000, immutable";
-}
-```
+Use `?v=<content-hash>` with 8 to 64 hexadecimal characters for images whose URL changes whenever the bytes change.
+Versioned images served by imgproxy and versioned SVGs use `max-age=2592000, immutable` (30 days). Unversioned images
+and responses served by the origin fallback use `max-age=3600` (one hour).
 
 ### 3) Stats vhost (GoAccess) with Basic Auth & WebSocket proxy
 
