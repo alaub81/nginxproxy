@@ -44,6 +44,30 @@ done
 
 assert_equal "$(get_wiki '*/*' /wiki/demo)" 'origin /wiki/demo'
 
+get_wiki_headers() {
+    busybox wget -S -O /dev/null -T 5 --no-check-certificate \
+        --header 'Host: www.example.com' "https://127.0.0.1$1" 2>&1
+}
+
+header_value() {
+    awk -v field="$1" 'tolower($1) == field { sub(/^[[:space:]]*[^:]+:[[:space:]]*/, ""); print }'
+}
+
+for path in /load.php /w/load.php; do
+    headers=$(get_wiki_headers "$path?modules=without-policy")
+    assert_equal "$(printf '%s\n' "$headers" | header_value content-type: | cut -d ';' -f 1)" 'application/javascript'
+    assert_equal "$(printf '%s\n' "$headers" | header_value expires:)" ''
+    assert_equal "$(printf '%s\n' "$headers" | header_value cache-control:)" ''
+
+    headers=$(get_wiki_headers "$path?modules=with-policy")
+    assert_equal "$(printf '%s\n' "$headers" | header_value expires:)" ''
+    assert_equal "$(printf '%s\n' "$headers" | header_value cache-control:)" 'public, max-age=120'
+done
+
+static_headers=$(get_wiki_headers /resources/demo.js)
+assert_equal "$(printf '%s\n' "$static_headers" | header_value cache-control:)" 'max-age=315360000'
+printf 'MediaWiki ResourceLoader cache header checks passed.\n'
+
 avif=$(get_wiki image/avif /images/demo.png)
 webp=$(get_wiki image/webp /images/demo.png)
 case "$avif" in *@avif) ;; *) printf 'Expected AVIF from the imgproxy route.\n' >&2; exit 1 ;; esac
