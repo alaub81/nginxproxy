@@ -8,6 +8,7 @@
 /compose.local.yml
 /data/letsencrypt/
 /data/goaccess/goaccess.conf
+/data/goaccess/goaccess.conf.bak.*
 /data/goaccess/browsers.list
 /data/logrotate/nginx-access
 
