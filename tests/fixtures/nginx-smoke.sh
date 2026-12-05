@@ -53,6 +53,10 @@ header_value() {
     awk -v field="$1" 'tolower($1) == field { sub(/^[[:space:]]*[^:]+:[[:space:]]*/, ""); print }'
 }
 
+wiki_headers=$(get_wiki_headers /wiki/demo)
+printf '%s\n' "$wiki_headers" | header_value content-security-policy: | grep -Fq "default-src 'self';"
+assert_equal "$(printf '%s\n' "$wiki_headers" | header_value content-security-policy-report-only:)" ''
+
 for path in /load.php /w/load.php; do
     headers=$(get_wiki_headers "$path?modules=without-policy")
     assert_equal "$(printf '%s\n' "$headers" | header_value content-type: | cut -d ';' -f 1)" 'application/javascript'
