@@ -34,6 +34,15 @@ docker_cli=$(command -v docker)
     env -i PATH="$PATH" HOME="$HOME" "$docker_cli" compose config --format json > base.json
     env -i PATH="$PATH" HOME="$HOME" COMPOSE_FILE=compose.yml:compose.local.yml \
         "$docker_cli" compose config --format json > local.json
+    cat >> .env <<'ENV'
+NGINX_VERSION=ci-nginx
+IMGPROXY_VERSION=ci-imgproxy
+CERTBOT_VERSION=ci-certbot
+GOACCESS_VERSION=ci-goaccess
+GEOIPUPDATE_VERSION=ci-geoipupdate
+LOGROTATE_VERSION=ci-logrotate
+ENV
+    env -i PATH="$PATH" HOME="$HOME" "$docker_cli" compose config --format json > overridden.json
 )
 images=$(python3 - "$test_dir" <<'PY'
 import json
@@ -43,6 +52,7 @@ from pathlib import Path
 directory = Path(sys.argv[1])
 base = json.loads((directory / "base.json").read_text())["services"]
 local = json.loads((directory / "local.json").read_text())["services"]
+overridden = json.loads((directory / "overridden.json").read_text())["services"]
 dependencies = {"certbot": {"nginx"}, "goaccess": {"nginx", "geoipupdate"}}
 watchtower = "com.centurylinklabs.watchtower.enable"
 for name, service in base.items():
@@ -56,6 +66,9 @@ for name, service in base.items():
     labels = local[name]["labels"]
     if labels.get("autoheal") != "true" or labels.get(watchtower) != "true":
         raise SystemExit(f"Unexpected local monitoring labels for {name}: {labels}")
+    repository = service["image"].split("@", 1)[0].rsplit(":", 1)[0]
+    if overridden[name]["image"] != f"{repository}:ci-{name}":
+        raise SystemExit(f"The local image tag override did not resolve for {name}.")
 
 print(*(base[name]["image"] for name in ("nginx", "goaccess")))
 PY

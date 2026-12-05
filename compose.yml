@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: nginx:mainline-alpine
+    image: nginx:${NGINX_VERSION:-mainline-alpine}
     command: "/bin/sh -c 'while :; do sleep 72h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
     environment:
       - TZ=${TZ:-Europe/Berlin}
@@ -24,7 +24,7 @@ services:
     network_mode: "host"
 
   imgproxy:
-    image: ghcr.io/imgproxy/imgproxy:latest
+    image: ghcr.io/imgproxy/imgproxy:${IMGPROXY_VERSION:-latest}
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Europe/Berlin}
@@ -52,7 +52,7 @@ services:
     network_mode: "host"
 
   certbot:
-    image: certbot/certbot:latest
+    image: certbot/certbot:${CERTBOT_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       nginx:
@@ -85,7 +85,7 @@ services:
       app-nw:
 
   goaccess:
-    image: allinurl/goaccess:latest
+    image: allinurl/goaccess:${GOACCESS_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       nginx:
@@ -127,7 +127,7 @@ services:
       app-nw:
 
   geoipupdate:
-    image: ghcr.io/maxmind/geoipupdate:latest
+    image: ghcr.io/maxmind/geoipupdate:${GEOIPUPDATE_VERSION:-latest}
     restart: unless-stopped
     env_file:
       - geoipupdate.env
@@ -150,7 +150,7 @@ services:
       app-nw:
 
   logrotate:
-    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:${LOGROTATE_VERSION:-3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf}
     restart: unless-stopped
     environment:
       - TZ=${TZ:-Europe/Berlin}

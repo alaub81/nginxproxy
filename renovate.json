@@ -21,6 +21,17 @@
   "osvVulnerabilityAlerts": false,
   "customManagers": [
     {
+      "description": "Update default image tags and digests inside Compose interpolation",
+      "customType": "regex",
+      "managerFilePatterns": ["/^compose\\.yml$/"],
+      "matchStrings": [
+        "image:[ \\t]+(?<depName>[^\\s:]+):(?<depType>\\$\\{[A-Z][A-Z0-9_]*_VERSION:-)(?<currentValue>[A-Za-z0-9_.-]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+      ],
+      "autoReplaceStringTemplate": "image: {{{depName}}}:{{{depType}}}{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
       "description": "Update ShellCheck and Actionlint versions with the Linux archive checksums",
       "customType": "regex",
       "managerFilePatterns": ["/^tests/lint-tools\\.env$/"],
@@ -45,7 +56,8 @@
   "packageRules": [
     {
       "description": "Track digest changes for floating Compose image tags",
-      "matchManagers": ["docker-compose"],
+      "matchManagers": ["docker-compose", "custom.regex"],
+      "matchDatasources": ["docker"],
       "matchFileNames": ["compose.yml"],
       "pinDigests": true
     },

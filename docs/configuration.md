@@ -23,6 +23,18 @@ The local template selects all services for an existing Autoheal instance that
 monitors `autoheal=true` and an existing Watchtower instance that uses label
 selection. Select individual services by editing their labels in the local copy.
 
+### Image tags
+
+The six image tag variables in [`.env.example`](../.env.example) are commented
+out. Uncomment and edit a variable in your local `.env` to choose a tag for
+that service. When the variable is unset or empty, Compose uses the default
+from `compose.yml`. Renovate maintains these defaults, including their digests.
+
+An override replaces the entire tag and digest suffix. To pin an override,
+use a value of the form `tag@sha256:<digest>`. Re-comment or remove the
+variable to pick up Compose updates again. Check the effective references with
+`docker compose config --images`.
+
 ## Nginx and Certbot
 
 - Nginx loads the active `*.conf` files under `data/nginx/conf.d/`. Copy the
