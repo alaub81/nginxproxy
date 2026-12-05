@@ -13,9 +13,9 @@ log_format goaccess_logging
 upstream website_prod {
     server 127.0.0.1:8080;
 }
-# upstream website_test {
-#     server 127.0.0.1:8181;
-# }
+upstream website_test {
+    server 127.0.0.1:8181;
+}
 upstream imgproxy_backend {
     server 127.0.0.1:8989;
 }
