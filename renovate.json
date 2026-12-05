@@ -55,10 +55,11 @@
   ],
   "packageRules": [
     {
-      "description": "Track digest changes for floating Compose image tags",
+      "description": "Keep the Logrotate Alpine image pinned to a digest",
       "matchManagers": ["docker-compose", "custom.regex"],
       "matchDatasources": ["docker"],
       "matchFileNames": ["compose.yml"],
+      "matchPackageNames": ["alpine"],
       "pinDigests": true
     },
     {

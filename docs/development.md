@@ -41,8 +41,8 @@ The exception matches the public RFC 6455 example key in the GoAccess fixture.
 [Renovate](../renovate.json) prepares regular updates for the Compose images,
 GitHub Actions, Python lint tools, and the ShellCheck, Actionlint, and Gitleaks CLI
 archives. The CLI rules track release tags together with archive checksums.
-Renovate proposes image digest pins so changes to floating tags can be reviewed
-in a PR. The pins take effect only when those PRs are merged.
+The Logrotate Alpine image is pinned to a digest that Renovate updates. The
+other five services use floating `latest` or `mainline-alpine` tags.
 
 Regular PRs may be opened on Mondays before 06:00 Europe/Berlin after a three-day
 release age. At most three Renovate PRs can be open at once. Review updates in the
