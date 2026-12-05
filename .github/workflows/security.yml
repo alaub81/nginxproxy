@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GITLEAKS_RELEASE_TAG: 'v8.28.0'
-  GITLEAKS_LINUX_SHA256: 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb'
+  GITLEAKS_RELEASE_TAG: 'v8.30.1'
+  GITLEAKS_LINUX_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
 
 jobs:
   gitleaks:
