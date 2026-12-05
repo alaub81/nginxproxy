@@ -73,7 +73,6 @@ wiki_config="$test_dir/conf.d/www.example.com.conf"
 sed 's/server_name www\.example\.com;/server_name www.example.com images.example.test;/' \
     "$wiki_config" > "$test_dir/wiki-with-alias.conf"
 mv "$test_dir/wiki-with-alias.conf" "$wiki_config"
-cp data/nginx/conf.d/includes/csp.conf "$test_dir/conf.d/includes/"
 cp tests/fixtures/upstreams.conf "$test_dir/conf.d/"
 printf 'demo-challenge\n' > "$test_dir/webroot/.well-known/acme-challenge/demo"
 chmod 755 "$test_dir" "$test_dir"/webroot "$test_dir"/webroot/.well-known{,/acme-challenge}

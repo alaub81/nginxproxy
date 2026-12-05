@@ -38,6 +38,23 @@ selection. Select individual services by editing their labels in the local copy.
   to `CERTBOT_STAGING=true` and `CERTBOT_DRY_RUN=true`. Set both to `false` for
   a real issuance after a successful dry run.
 
+### Content Security Policy
+
+The [CSP template](../data/nginx/conf.d/includes/csp.conf.example) is copied to
+`data/nginx/conf.d/includes/csp.conf` by the Quickstart. The application vhost
+includes the local file. Its default policy is enforced. Add any trusted origins
+required by your application to the local policy.
+
+To try a policy without blocking resources, comment out the enforcing header
+and uncomment the report-only header. Inspect violations in the browser
+developer console. The policy also points browsers to `/csp-report`. The example
+vhost returns HTTP 204 and records request metadata in
+`/var/log/nginx/csp_reports.log`. Use a dedicated collector if you need the
+report bodies.
+
+After editing the policy, run `docker compose exec -T nginx nginx -t` and reload
+with `docker compose exec -T nginx nginx -s reload`.
+
 ## GoAccess and GeoIPUpdate
 
 | Variable | Example | Purpose |

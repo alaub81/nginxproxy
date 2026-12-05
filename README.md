@@ -77,6 +77,7 @@ docker compose exec -T nginx nginx -t
 docker compose exec -T nginx curl --fail --silent --show-error http://127.0.0.1/
 ```
 
+The loop creates the local Nginx includes, including `csp.conf` from `csp.conf.example` for the HTTPS application vhost.
 The last command prints `nginxproxy is ready`. Only Nginx and Certbot start. The copied
 `geoipupdate.env` supplies the file Compose expects. MaxMind credentials are only needed if you enable GoAccess.
 
@@ -104,6 +105,9 @@ Copy the MediaWiki example and edit the copy. Replace `example.com`, `www.exampl
 with the names used in step 2. The apex and `www` names in the example share one certificate. If MediaWiki runs on a
 different address, update the `website_prod` upstream in `data/nginx/conf.d/global.conf`, the image source in the
 vhost and `IMGPROXY_ALLOWED_SOURCES` in `.env`.
+
+The vhost uses the local CSP include. Review the policy for your application before exposing it publicly.
+See the [CSP test and logging modes](docs/configuration.md#content-security-policy).
 
 ```bash
 cp data/nginx/conf.d/www.example.com.conf.example data/nginx/conf.d/www.example.com.conf
@@ -157,6 +161,10 @@ When updating an existing checkout, keep your current `.env`, project name, and 
 `-f docker-compose.yml` arguments to `-f compose.yml` and include `-f compose.local.yml` if needed. Move any existing
 `docker-compose.override.yml` settings into `compose.local.yml` before activating it, including custom TLS bind mounts.
 Run `docker compose config --quiet` before applying the migration.
+
+If upgrading from a checkout that tracks `data/nginx/conf.d/includes/csp.conf`, save a copy outside the checkout
+before updating. Restore your policy to the same path afterwards. If you have no existing policy, copy
+`csp.conf.example` to `csp.conf` in that directory.
 
 The local example opts every service into existing Autoheal and Watchtower instances that use label selection.
 Remove individual labels from your local copy if a service should be excluded.

@@ -11,8 +11,7 @@
 /data/goaccess/browsers.list
 /data/logrotate/nginx-access
 
-# Keep public templates and the shared CSP include under version control.
+# Keep public Nginx templates under version control.
 /data/nginx/conf.d/**
 !/data/nginx/conf.d/**/
 !/data/nginx/conf.d/**/*.example
-!/data/nginx/conf.d/includes/csp.conf
