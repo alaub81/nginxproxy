@@ -60,7 +60,7 @@
       "matchDatasources": ["github-runners"],
       "matchPackageNames": ["ubuntu"],
       "allowedVersions": "/^24\\.04$/"
-    },    
+    },
     {
       "description": "Keep the Logrotate Alpine image pinned to a digest",
       "matchManagers": ["docker-compose", "custom.regex"],
